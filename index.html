@@ -1,0 +1,1534 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0c10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Тренировки">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Дневник тренировок</title>
+<style>
+:root{
+  --bg:#0a0c10; --surface:#131720; --surface2:#1a1f2b; --border:#252b38;
+  --text:#e9eef7; --muted:#8d97a9; --accent:#c7f464; --accent-ink:#10140a;
+  --danger:#ff6b6b; --radius:16px;
+  color-scheme: dark;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0; padding:0; background:var(--bg); color:var(--text)}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  font-size:15px; line-height:1.45;
+  padding-bottom:calc(76px + env(safe-area-inset-bottom));
+  -webkit-text-size-adjust:100%;
+}
+body.locked{overflow:hidden}
+#app{max-width:600px; margin:0 auto; padding:20px 16px 8px}
+h1{font-size:24px; line-height:1.15; margin:0; letter-spacing:-.02em; font-weight:700}
+h2{font-size:16px; margin:22px 0 10px; letter-spacing:-.01em}
+.muted{color:var(--muted)}
+.sub{color:var(--muted); font-size:13px}
+.page-head{display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:16px}
+.page-head .sub{margin-top:4px}
+button{font-family:inherit; font-size:inherit; color:inherit}
+input,select,textarea{font-family:inherit; font-size:16px; color:var(--text); background:var(--surface2);
+  border:1px solid var(--border); border-radius:12px; padding:11px 12px; width:100%; outline:none}
+input:focus,select,textarea:focus{border-color:#3a4457}
+input::placeholder{color:#5e6878}
+.date-input{width:auto; max-width:158px; padding:8px 10px; font-size:13.5px; border-radius:99px; color:var(--muted)}
+.search{position:relative; margin-bottom:12px}
+.search input{padding-left:38px; background:var(--surface); border-radius:14px}
+.search .ico{position:absolute; left:13px; top:50%; transform:translateY(-50%); opacity:.5; font-size:15px}
+
+.chips{display:flex; gap:8px; overflow-x:auto; padding:2px 0 12px; margin:0 -16px; padding-left:16px; padding-right:16px; scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto; padding:8px 14px; border-radius:99px; background:var(--surface); border:1px solid var(--border);
+  color:var(--muted); font-size:13.5px; font-weight:500; cursor:pointer; white-space:nowrap}
+.chip.active{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600}
+
+.ex-row{display:flex; align-items:center; gap:10px; width:100%; text-align:left; cursor:pointer;
+  background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:13px 14px;
+  margin-bottom:8px; transition:border-color .15s, background .15s}
+.ex-row:active{background:var(--surface2)}
+.ex-row.has-today{border-color:rgba(199,244,100,.45); background:linear-gradient(180deg,rgba(199,244,100,.07),rgba(199,244,100,.02))}
+.ex-main{flex:1; min-width:0}
+.ex-name{font-weight:600; font-size:15.5px; display:flex; align-items:center; gap:7px}
+.tick{color:var(--accent); font-size:12px; background:rgba(199,244,100,.15); border-radius:99px; padding:1px 7px}
+.ex-last{color:var(--muted); font-size:13px; margin-top:3px; font-variant-numeric:tabular-nums;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ex-last .when{color:#667184}
+.ex-side{flex:0 0 auto; display:flex; align-items:center}
+.plus{display:grid; place-items:center; width:32px; height:32px; border-radius:50%;
+  background:var(--surface2); border:1px solid var(--border); color:var(--accent); font-size:18px; line-height:1}
+.badge{font-size:11.5px; color:var(--accent); background:rgba(199,244,100,.12); border:1px solid rgba(199,244,100,.3);
+  padding:3px 8px; border-radius:99px; white-space:nowrap}
+
+.card{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px}
+.empty{padding:26px 16px; text-align:center; color:var(--muted); font-size:14px; background:var(--surface);
+  border:1px dashed var(--border); border-radius:var(--radius)}
+.btn{display:block; width:100%; padding:14px 16px; border-radius:14px; border:1px solid transparent;
+  background:var(--accent); color:var(--accent-ink); font-weight:700; font-size:15px; cursor:pointer; text-align:center}
+.btn:active{filter:brightness(.94)}
+.btn.ghost{background:var(--surface2); border-color:var(--border); color:var(--text); font-weight:600}
+.btn.danger{background:rgba(255,107,107,.1); border-color:rgba(255,107,107,.3); color:var(--danger); font-weight:600}
+.btn.small{padding:10px 12px; font-size:13.5px; border-radius:11px}
+.btn+.btn{margin-top:8px}
+.btn[disabled]{opacity:.45; pointer-events:none}
+.seg{display:flex; gap:4px; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:4px; margin-top:10px}
+.seg button{flex:1; padding:9px 8px; border-radius:9px; border:0; background:transparent; color:var(--muted);
+  font-weight:600; font-size:13.5px; cursor:pointer}
+.seg button.active{background:var(--accent); color:var(--accent-ink)}
+.row-actions{display:flex; gap:8px}
+.row-actions .btn{margin:0}
+
+/* tabs */
+#tabbar{position:fixed; left:0; right:0; bottom:0; z-index:60; display:grid; grid-template-columns:repeat(5,1fr);
+  background:rgba(10,12,16,.92); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+  border-top:1px solid var(--border); padding-bottom:env(safe-area-inset-bottom)}
+#tabbar button{background:none; border:0; padding:9px 2px 8px; display:flex; flex-direction:column; align-items:center;
+  gap:3px; color:#6f7a8d; font-size:10px; font-weight:600; cursor:pointer}
+#tabbar button .ic{font-size:18px; line-height:1; filter:grayscale(1) opacity(.7)}
+#tabbar button.active{color:var(--accent)}
+#tabbar button.active .ic{filter:none}
+
+/* history */
+.day{margin-bottom:14px}
+.day-head{display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding:2px 2px 8px}
+.day-head b{font-size:14.5px}
+.day-head .sub{font-size:12px}
+.log-row{display:block; width:100%; text-align:left; background:var(--surface); border:1px solid var(--border);
+  border-radius:13px; padding:11px 13px; margin-bottom:7px; cursor:pointer}
+.log-row:active{background:var(--surface2)}
+.log-row .n{display:flex; align-items:center; gap:8px; justify-content:space-between}
+.log-row .nm{font-weight:600; font-size:14.5px}
+.log-row .grp{font-size:11px; color:var(--muted); background:var(--surface2); border-radius:99px; padding:2px 8px; white-space:nowrap}
+.sets-line{color:#b9c2d2; font-size:13px; margin-top:3px; font-variant-numeric:tabular-nums}
+.note{color:var(--muted); font-size:12.5px; font-style:italic; margin-top:4px}
+
+/* stats */
+.stat-grid{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+.stat{background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 13px}
+.stat b{display:block; font-size:19px; letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+.stat span{display:block; color:var(--muted); font-size:12px; margin-top:2px}
+.stat.wide{grid-column:span 2}
+
+/* chart */
+.chart-wrap{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:10px 6px 4px; margin-top:10px}
+.chart-wrap svg{display:block; width:100%; height:auto}
+
+/* overlay / sheet */
+#overlay{position:fixed; inset:0; z-index:100; background:var(--bg); display:flex; flex-direction:column}
+#overlay[hidden]{display:none}
+.sheet{display:flex; flex-direction:column; height:100%; max-width:600px; width:100%; margin:0 auto}
+.sheet-head{display:flex; align-items:center; gap:10px; padding:14px 16px; border-bottom:1px solid var(--border);
+  background:rgba(10,12,16,.96); flex:0 0 auto}
+.sheet-title{flex:1; min-width:0}
+.sheet-title .t{font-size:16px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.sheet-title .s{font-size:12.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.icon-btn{width:38px; height:38px; flex:0 0 auto; display:grid; place-items:center; border-radius:11px;
+  background:var(--surface2); border:1px solid var(--border); font-size:16px; cursor:pointer}
+.sheet-body{flex:1; overflow-y:auto; padding:16px 16px 28px; -webkit-overflow-scrolling:touch}
+.sheet-foot{flex:0 0 auto; padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+  border-top:1px solid var(--border); background:rgba(10,12,16,.96)}
+.sheet-foot .btn{max-width:600px; margin:0 auto}
+.field{margin-top:14px}
+.field label{display:block; font-size:12.5px; color:var(--muted); margin-bottom:6px}
+.row-between{display:flex; align-items:center; justify-content:space-between; gap:12px}
+.row-between .lbl{font-size:12.5px; color:var(--muted)}
+
+.last-box{background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 13px; margin-top:14px}
+.last-box .lb-head{display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:7px}
+.last-box .lb-head b{font-size:12.5px; color:var(--accent)}
+.last-box .lb-head span{font-size:12px; color:var(--muted)}
+.set-chips{display:flex; flex-wrap:wrap; gap:6px}
+.set-chip{font-size:13px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:4px 9px;
+  font-variant-numeric:tabular-nums}
+
+.sets{margin-top:16px}
+.set-row{display:grid; grid-template-columns:22px 1fr 14px 1fr 34px; align-items:center; gap:8px; margin-bottom:8px}
+.set-row .idx{font-size:12px; color:var(--muted); text-align:center; font-variant-numeric:tabular-nums}
+.set-row .x{text-align:center; color:var(--muted); font-size:12px}
+.set-row input{text-align:center; padding:11px 6px; font-variant-numeric:tabular-nums; border-radius:11px}
+.del-set{width:34px; height:38px; border-radius:10px; background:transparent; border:1px solid transparent;
+  color:#66718a; font-size:17px; cursor:pointer}
+.del-set:active{color:var(--danger); border-color:rgba(255,107,107,.3)}
+.set-hint{display:flex; justify-content:space-between; font-size:11.5px; color:var(--muted); margin:0 0 6px;
+  padding:0 0 0 30px}
+
+.pr{font-size:10.5px; color:var(--accent-ink); background:var(--accent); border-radius:5px; padding:1px 5px; font-weight:700}
+
+/* catalog */
+.cat-group{margin-top:16px}
+.cat-group .gt{font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:6px}
+.cat-row{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 2px;
+  border-bottom:1px solid rgba(37,43,56,.6)}
+.cat-row .cn{font-size:14.5px}
+.cat-row .acts{display:flex; gap:4px}
+.cat-row .acts button{background:var(--surface2); border:1px solid var(--border); border-radius:9px;
+  width:34px; height:32px; font-size:13px; cursor:pointer}
+.add-form{margin-top:4px; display:grid; grid-template-columns:1fr 110px; gap:8px; align-items:center}
+.add-form .btn{margin:0; padding:11px 10px; font-size:13.5px}
+.add-form input{padding:10px 11px; font-size:14px}
+.full{grid-column:1/-1}
+
+/* settings */
+.set-block{margin-bottom:12px}
+.set-rowline{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 2px;
+  border-bottom:1px solid rgba(37,43,56,.6); font-size:14px}
+.set-rowline:last-child{border-bottom:0}
+.set-rowline .v{color:var(--muted); font-size:13px; text-align:right}
+.hint{font-size:12.5px; color:var(--muted); line-height:1.5}
+.warn-banner{background:rgba(255,193,94,.1); border:1px solid rgba(255,193,94,.3); color:#ffcf7a;
+  border-radius:12px; padding:10px 12px; font-size:12.5px; margin-bottom:12px}
+
+/* calendar */
+.cal-nav{display:flex; align-items:center; gap:8px; margin:2px 0 10px}
+.cal-month{flex:1; text-align:center; font-weight:600; font-size:15px; letter-spacing:-.01em}
+.cal-nav .icon-btn{width:36px; height:36px; font-size:18px; color:var(--muted)}
+.cal-week{display:grid; grid-template-columns:repeat(7,1fr); gap:3px; margin-bottom:4px}
+.cal-week span{text-align:center; font-size:11px; color:var(--muted)}
+.cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:3px}
+.cal-cell{min-height:56px; padding:3px 2px 4px; border-radius:9px; background:transparent; border:1px solid transparent;
+  display:flex; flex-direction:column; gap:2px; text-align:left; cursor:pointer; overflow:hidden}
+.cal-cell.void{pointer-events:none}
+.cal-cell.has{background:var(--surface); border-color:var(--border)}
+.cal-cell.today{border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent)}
+.cal-cell.today .dnum{color:var(--accent)}
+.cal-cell .dnum{font-size:11px; color:#6a7487; font-variant-numeric:tabular-nums; line-height:13px; padding-left:2px}
+.cal-cell.has .dnum{color:#cfd6e4}
+.cal-cell.today .dnum{color:var(--accent); font-weight:700}
+.bars{display:flex; flex-direction:column; gap:2px; overflow:hidden}
+.bar{display:block; font-size:9px; line-height:13px; height:13px; border-radius:3px; padding:0 3px;
+  color:#0c0f14; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:-.01em}
+.bar.more{background:transparent !important; color:var(--muted); border:1px dashed var(--border); text-align:center; padding:0}
+.group-last{display:grid; grid-template-columns:1fr 1fr; gap:0 16px; padding:8px 14px}
+.gl-row{display:flex; align-items:center; gap:7px; padding:6px 0; font-size:13px}
+.gl-g{flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.gl-d{color:var(--muted); font-size:12px; white-space:nowrap}
+.dot{width:8px; height:8px; border-radius:50%; flex:0 0 auto; display:inline-block}
+.cal-log .nm{display:flex; align-items:center; gap:7px}
+
+#toast{position:fixed; left:50%; bottom:calc(88px + env(safe-area-inset-bottom)); transform:translate(-50%,12px);
+  background:#222937; border:1px solid #364054; color:var(--text); padding:10px 16px; border-radius:99px;
+  font-size:13.5px; z-index:200; opacity:0; pointer-events:none; transition:opacity .2s, transform .2s;
+  max-width:86vw; text-align:center; box-shadow:0 8px 30px rgba(0,0,0,.45)}
+#toast.show{opacity:1; transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<nav id="tabbar">
+  <button data-tab="workout" class="active"><span class="ic">🏋️</span><span>Тренировка</span></button>
+  <button data-tab="calendar"><span class="ic">📅</span><span>Календарь</span></button>
+  <button data-tab="history"><span class="ic">📋</span><span>История</span></button>
+  <button data-tab="progress"><span class="ic">📈</span><span>Прогресс</span></button>
+  <button data-tab="settings"><span class="ic">⚙️</span><span>Ещё</span></button>
+</nav>
+
+<div id="overlay" hidden></div>
+<div id="toast"></div>
+
+<script>
+/* ============================================================
+   Дневник тренировок — оффлайн, один файл, localStorage
+   ============================================================ */
+const SEED_LOGS = [];
+const SEED_CATALOG = [{"group":"Трицепс","name":"1 трос"},{"group":"Трицепс","name":"2 троса"},{"group":"Трицепс","name":"Брусья"},{"group":"Бицепс","name":"Гантели"},{"group":"Бицепс","name":"Молотки"},{"group":"Бицепс","name":"Нижний блок"},{"group":"Бицепс","name":"Турник"},{"group":"Дельты","name":"Гантели в стороны"},{"group":"Дельты","name":"Гантели вперед"},{"group":"Дельты","name":"Жим вверх в тренажере"},{"group":"Дельты","name":"Обратная бабочка"},{"group":"Грудь","name":"Бабочка"},{"group":"Грудь","name":"Жим в тренажере"},{"group":"Грудь","name":"Хамер 1"},{"group":"Грудь","name":"Хаммер 2"},{"group":"Грудь","name":"Хаммер 3"},{"group":"Спина","name":"Блок к поясу"},{"group":"Спина","name":"Верхний блок"},{"group":"Спина","name":"Тренажер верхний"},{"group":"Спина","name":"Тренажер к поясу"},{"group":"Ноги","name":"Дорожка"},{"group":"Ноги","name":"Жим платформы"},{"group":"Ноги","name":"Платфома присед"},{"group":"Ноги","name":"Разведение"},{"group":"Ноги","name":"Разгибание"},{"group":"Ноги","name":"Сведение"},{"group":"Ноги","name":"Сгибание"}];
+const KEY = "gymjournal.v1";
+
+const MONTHS = ["янв","фев","мар","апр","мая","июн","июл","авг","сен","окт","ноя","дек"];
+const MONTHS_FULL = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+const WEEK = ["вс","пн","вт","ср","чт","пт","сб"];
+
+const GROUP_COLORS = {
+  "Трицепс": "#7aa2ff",
+  "Бицепс":  "#ff9f68",
+  "Дельты":  "#ffd166",
+  "Грудь":   "#ff7a90",
+  "Спина":   "#6ee7b7",
+  "Ноги":    "#b79cff",
+  "Кор":     "#4dd0e1",
+  "Другое":  "#9aa4b2"
+};
+const FALLBACK_COLORS = ["#7aa2ff","#ff9f68","#ffd166","#ff7a90","#6ee7b7","#b79cff","#4dd0e1","#f78fb3"];
+function groupColor(g) {
+  if (GROUP_COLORS[g]) return GROUP_COLORS[g];
+  let h = 0;
+  for (let i = 0; i < g.length; i++) h = (h * 31 + g.charCodeAt(i)) >>> 0;
+  return FALLBACK_COLORS[h % FALLBACK_COLORS.length];
+}
+
+const state = { version: 1, logs: [], catalog: [], meta: {} };
+const ui = {
+  tab: "workout", date: "", group: "", search: "",
+  hGroup: "Все", hSearch: "", hLimit: 30,
+  pEx: "", pMetric: "max", pMode: "weight",
+  calMonth: "",
+  canInstall: false,
+  persisted: null
+};
+let draft = null;
+let pendingImport = null;
+let deferredPrompt = null;
+
+/* ---------- helpers ---------- */
+const pad = n => String(n).padStart(2, "0");
+function todayISO() {
+  const d = new Date();
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+}
+function parseISO(s) {
+  const p = String(s).split("-").map(Number);
+  return new Date(p[0], (p[1] || 1) - 1, p[2] || 1);
+}
+function fmtDate(iso, opt) {
+  if (!iso) return "";
+  opt = opt || {};
+  const d = parseISO(iso);
+  let out = d.getDate() + " " + MONTHS[d.getMonth()];
+  if (opt.year !== false && d.getFullYear() !== new Date().getFullYear()) out += " " + d.getFullYear();
+  if (opt.weekday) out = WEEK[d.getDay()] + ", " + out;
+  return out;
+}
+function fmtRelative(iso) {
+  const t = todayISO();
+  if (iso === t) return "Сегодня, " + fmtDate(iso);
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  const ys = y.getFullYear() + "-" + pad(y.getMonth() + 1) + "-" + pad(y.getDate());
+  if (iso === ys) return "Вчера, " + fmtDate(iso);
+  return fmtDate(iso, { weekday: true, year: true });
+}
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function num(v) {
+  if (v === null || v === undefined) return null;
+  const n = parseFloat(String(v).replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+}
+function fmtNum(n) {
+  if (n == null) return "—";
+  const r = Math.round(n * 10) / 10;
+  return String(r).replace(/\.0$/, "");
+}
+function uid() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+function cleanNumber(v) {
+  const s = String(v == null ? "" : v).trim().replace(",", ".");
+  if (!s) return "";
+  const n = Number(s);
+  if (Number.isFinite(n)) return String(Math.round(n * 100) / 100);
+  return s; // "max", "б/в" и т.п.
+}
+function setText(s) {
+  const w = s.w ? String(s.w) : "", r = s.r ? String(s.r) : "";
+  if (w && r) return w + "×" + r;
+  if (w) return w;
+  if (r) return r;
+  return "—";
+}
+function setsText(sets) {
+  return (sets || []).map(setText).join(" · ");
+}
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+/* ---------- storage ---------- */
+function normalizeLogs(arr) {
+  const out = [];
+  let order = 0;
+  for (const l of arr) {
+    if (!l || !l.date || !l.exercise) continue;
+    const sets = Array.isArray(l.sets) ? l.sets.map(s => ({ w: String(s && s.w != null ? s.w : ""), r: String(s && s.r != null ? s.r : "") })) : [];
+    out.push({
+      id: l.id || uid(),
+      date: String(l.date).slice(0, 10),
+      group: String(l.group || "").trim() || "Другое",
+      exercise: String(l.exercise).trim(),
+      sets,
+      note: l.note ? String(l.note) : "",
+      order: Number.isFinite(l.order) ? l.order : order,
+      createdAt: l.createdAt || String(l.date) + "T00:00:00"
+    });
+    order++;
+  }
+  return out;
+}
+function normalizeCatalog(arr) {
+  const out = [], seen = new Set();
+  for (const c of arr || []) {
+    if (!c || !c.name) continue;
+    const name = String(c.name).trim();
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    out.push({ group: String(c.group || "Другое").trim(), name });
+  }
+  return out;
+}
+function syncCatalog() {
+  const seen = new Set(state.catalog.map(c => c.name.toLowerCase()));
+  for (const l of state.logs) {
+    const k = l.exercise.toLowerCase();
+    if (!seen.has(k)) { seen.add(k); state.catalog.push({ group: l.group, name: l.exercise }); }
+  }
+}
+function persist() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, logs: state.logs, catalog: state.catalog, meta: state.meta }));
+    return true;
+  } catch (e) {
+    toast("Не удалось сохранить: нет места или запрещён localStorage");
+    return false;
+  }
+}
+function load() {
+  let data = null;
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) data = JSON.parse(raw);
+  } catch (e) { console.warn("read failed", e); }
+
+  if (data && Array.isArray(data.logs)) {
+    state.logs = normalizeLogs(data.logs);
+    state.catalog = normalizeCatalog(data.catalog);
+    state.meta = data.meta || {};
+  } else {
+    state.logs = normalizeLogs(SEED_LOGS);
+    state.catalog = normalizeCatalog(SEED_CATALOG);
+    state.meta = { created: todayISO(), seeded: true };
+    syncCatalog();
+    persist();
+  }
+  syncCatalog();
+  sortCatalog();
+  ui.date = ui.date || todayISO();
+  ui.calMonth = ui.date.slice(0, 7);
+  const last = mostRecentLog();
+  ui.group = last ? last.group : (catalogGroups()[0] || "Все");
+}
+function sortCatalog() {
+  const gOrder = [];
+  for (const c of state.catalog) if (!gOrder.includes(c.group)) gOrder.push(c.group);
+  state.catalog.sort((a, b) => {
+    const ga = gOrder.indexOf(a.group), gb = gOrder.indexOf(b.group);
+    if (ga !== gb) return ga - gb;
+    return a.name.localeCompare(b.name, "ru");
+  });
+}
+function catalogGroups() {
+  const g = [];
+  for (const c of state.catalog) if (!g.includes(c.group)) g.push(c.group);
+  return g;
+}
+function mostRecentLog() {
+  let best = null;
+  for (const l of state.logs) {
+    if (!best || l.date > best.date || (l.date === best.date && (l.order || 0) > (best.order || 0))) best = l;
+  }
+  return best;
+}
+function nextOrder() {
+  let m = 0;
+  for (const l of state.logs) m = Math.max(m, l.order || 0);
+  return m + 1;
+}
+
+/* ---------- queries ---------- */
+function lastLogFor(name, beforeDate, excludeId) {
+  let best = null;
+  for (const l of state.logs) {
+    if (l.exercise !== name || l.id === excludeId) continue;
+    if (beforeDate && l.date > beforeDate) continue;
+    if (!best || l.date > best.date || (l.date === best.date && (l.order || 0) > (best.order || 0))) best = l;
+  }
+  return best;
+}
+function logOn(name, date) {
+  let best = null;
+  for (const l of state.logs) {
+    if (l.exercise !== name || l.date !== date) continue;
+    if (!best || (l.order || 0) > (best.order || 0)) best = l;
+  }
+  return best;
+}
+function logsOf(name) {
+  return state.logs.filter(l => l.exercise === name)
+    .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.order || 0) - (b.order || 0));
+}
+function exerciseHasWeight(name) {
+  return logsOf(name).some(l => l.sets.some(s => {
+    const w = num(s.w);
+    return w != null && w > 0;
+  }));
+}
+function daysWithLogs(logs) {
+  const map = new Map();
+  for (const l of logs) {
+    if (!map.has(l.date)) map.set(l.date, []);
+    map.get(l.date).push(l);
+  }
+  for (const arr of map.values()) arr.sort((a, b) => (a.order || 0) - (b.order || 0));
+  return [...map.entries()].sort((a, b) => a[0] < b[0] ? 1 : -1);
+}
+
+/* ---------- screens ---------- */
+function render() {
+  const app = document.getElementById("app");
+  if (ui.tab === "workout") app.innerHTML = workoutHTML();
+  else if (ui.tab === "calendar") app.innerHTML = calendarHTML();
+  else if (ui.tab === "history") app.innerHTML = historyHTML();
+  else if (ui.tab === "progress") app.innerHTML = progressHTML();
+  else app.innerHTML = settingsHTML();
+  document.querySelectorAll("#tabbar button").forEach(b => b.classList.toggle("active", b.dataset.tab === ui.tab));
+}
+
+/* ===== ТРЕНИРОВКА ===== */
+function workoutHTML() {
+  const groups = catalogGroups();
+  if (ui.group !== "Все" && groups.length && !groups.includes(ui.group)) ui.group = groups[0];
+  if (ui.group !== "Все" && !groups.length) ui.group = "Все";
+
+  const dayLogs = state.logs.filter(l => l.date === ui.date);
+  const daySets = dayLogs.reduce((s, l) => s + l.sets.length, 0);
+  const groupChips = ["Все"].concat(groups).map(g =>
+    `<button class="chip ${ui.group === g ? "active" : ""}" data-action="set-group" data-group="${esc(g)}">${esc(g)}</button>`
+  ).join("");
+
+  return `
+  <header class="page-head">
+    <div>
+      <h1>Тренировка</h1>
+      <div class="sub">${esc(fmtRelative(ui.date))} · ${dayLogs.length} упр. · ${daySets} подх.</div>
+    </div>
+    <input type="date" class="date-input" id="workoutDate" value="${ui.date}">
+  </header>
+  <div class="search"><span class="ico">🔍</span>
+    <input id="exSearch" autocomplete="off" placeholder="Найти упражнение" value="${esc(ui.search)}">
+  </div>
+  <div class="chips" id="groupChips">${groupChips}</div>
+  <div id="exList">${exerciseListHTML()}</div>
+  <button class="btn ghost small" data-action="open-catalog" style="margin-top:6px">＋ Упражнения и группы</button>
+  `;
+}
+function exerciseListHTML() {
+  const q = ui.search.trim().toLowerCase();
+  let items = state.catalog.slice();
+  if (!q && ui.group !== "Все") items = items.filter(c => c.group === ui.group);
+  if (q) items = items.filter(c => c.name.toLowerCase().includes(q) || c.group.toLowerCase().includes(q));
+  if (!state.catalog.length) {
+    return `<div class="empty">Список упражнений пуст.<br><br><button class="btn small" data-action="open-catalog">Добавить упражнения</button></div>`;
+  }
+  if (!items.length) return `<div class="empty">${q ? "Ничего не найдено" : "В этой группе пока нет упражнений"}</div>`;
+
+  return items.map(c => {
+    const today = logOn(c.name, ui.date);
+    const last = today || lastLogFor(c.name, ui.date, null);
+    let info = "нет данных";
+    if (last) {
+      const when = last.date === ui.date ? "сегодня" : fmtDate(last.date);
+      info = esc(setsText(last.sets)) + ' <span class="when">· ' + when + "</span>";
+      if (q) info = esc(c.group) + " · " + info;
+    }
+    return `<button class="ex-row ${today ? "has-today" : ""}" data-action="open-ex" data-name="${esc(c.name)}" data-group="${esc(c.group)}">
+      <div class="ex-main">
+        <div class="ex-name">${esc(c.name)}${today ? '<span class="tick">✓</span>' : ""}</div>
+        <div class="ex-last">${info}</div>
+      </div>
+      <div class="ex-side">${today ? `<span class="badge">${today.sets.length} подх.</span>` : '<span class="plus">＋</span>'}</div>
+    </button>`;
+  }).join("");
+}
+
+/* ===== КАЛЕНДАРЬ ===== */
+function shiftMonth(delta) {
+  const p = (ui.calMonth || todayISO().slice(0, 7)).split("-").map(Number);
+  const d = new Date(p[0], p[1] - 1 + delta, 1);
+  ui.calMonth = d.getFullYear() + "-" + pad(d.getMonth() + 1);
+  render();
+}
+function calendarHTML() {
+  const ym = ui.calMonth || todayISO().slice(0, 7);
+  const [y, m] = ym.split("-").map(Number);
+  const today = todayISO();
+  const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7; // неделя с понедельника
+  const dim = new Date(y, m, 0).getDate();
+
+  const byDate = new Map();
+  const monthDays = new Set();
+  let monthEx = 0;
+  for (const l of state.logs) {
+    if (!byDate.has(l.date)) byDate.set(l.date, []);
+    byDate.get(l.date).push(l);
+    if (l.date.slice(0, 7) === ym) { monthDays.add(l.date); monthEx++; }
+  }
+
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push('<div class="cal-cell void"></div>');
+  for (let d = 1; d <= dim; d++) {
+    const iso = y + "-" + pad(m) + "-" + pad(d);
+    const logs = byDate.get(iso) || [];
+    const bars = logs.slice(0, 4).map(l =>
+      `<span class="bar" style="background:${groupColor(l.group)}">${esc(l.group)}</span>`
+    ).join("");
+    const more = logs.length > 4 ? `<span class="bar more">+${logs.length - 4}</span>` : "";
+    cells.push(`<button class="cal-cell ${logs.length ? "has" : ""} ${iso === today ? "today" : ""}"
+      data-action="cal-day" data-date="${iso}" aria-label="${esc(fmtDate(iso, { weekday: true }))}">
+      <span class="dnum">${d}</span>
+      ${logs.length ? `<span class="bars">${bars}${more}</span>` : ""}
+    </button>`);
+  }
+
+  const isCurrent = ym === today.slice(0, 7);
+  return `
+  <header class="page-head">
+    <div><h1>Календарь</h1>
+      <div class="sub">${monthDays.size ? monthDays.size + " дн. с тренировкой · " + monthEx + " упр." : "в этом месяце пока пусто"}</div>
+    </div>
+    ${isCurrent ? "" : '<button class="chip" data-action="cal-today">Сегодня</button>'}
+  </header>
+  <div class="cal-nav">
+    <button class="icon-btn" data-action="cal-prev" aria-label="Предыдущий месяц">‹</button>
+    <div class="cal-month">${MONTHS_FULL[m - 1]} ${y}</div>
+    <button class="icon-btn" data-action="cal-next" aria-label="Следующий месяц">›</button>
+  </div>
+  <div class="cal-week">${["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map(d => `<span>${d}</span>`).join("")}</div>
+  <div class="cal-grid">${cells.join("")}</div>
+  ${groupLastHTML()}
+  `;
+}
+function groupLastHTML() {
+  const groups = catalogGroups();
+  if (!groups.length) return "";
+  const today = todayISO();
+  const t0 = parseISO(today).getTime();
+  const rows = groups.map(g => {
+    let last = null;
+    for (const l of state.logs) if (l.group === g && (!last || l.date > last)) last = l.date;
+    const days = last ? Math.round((t0 - parseISO(last).getTime()) / 86400000) : null;
+    const label = days == null ? "нет данных"
+      : days <= 0 ? "сегодня"
+      : days === 1 ? "вчера"
+      : days + " дн. назад";
+    return { g, days, label };
+  }).sort((a, b) => {
+    if (a.days == null) return 1;
+    if (b.days == null) return -1;
+    return b.days - a.days;
+  });
+  return `<h2>Когда что было</h2>
+    <div class="card group-last">
+      ${rows.map(r => `<div class="gl-row">
+        <span class="dot" style="background:${groupColor(r.g)}"></span>
+        <span class="gl-g">${esc(r.g)}</span>
+        <span class="gl-d">${esc(r.label)}</span>
+      </div>`).join("")}
+    </div>`;
+}
+function openDay(date) {
+  const logs = state.logs.filter(l => l.date === date).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const sets = logs.reduce((s, l) => s + l.sets.length, 0);
+  const rows = logs.map(l => `
+    <button class="log-row cal-log" data-action="edit-log" data-id="${esc(l.id)}">
+      <div class="n">
+        <span class="nm"><span class="dot" style="background:${groupColor(l.group)}"></span>${esc(l.exercise)}</span>
+        <span class="grp">${esc(l.group)}</span>
+      </div>
+      <div class="sets-line">${esc(setsText(l.sets))}</div>
+      ${l.note ? `<div class="note">${esc(l.note)}</div>` : ""}
+    </button>`).join("");
+  const overlay = document.getElementById("overlay");
+  overlay.innerHTML = `
+  <div class="sheet">
+    <div class="sheet-head">
+      <button class="icon-btn" data-action="close-overlay" aria-label="Закрыть">✕</button>
+      <div class="sheet-title">
+        <div class="t">${esc(fmtDate(date, { weekday: true, year: true }))}</div>
+        <div class="s">${logs.length ? logs.length + " упр. · " + sets + " подх." : "нет записей"}</div>
+      </div>
+      <div style="width:38px"></div>
+    </div>
+    <div class="sheet-body">
+      ${rows || '<div class="empty">В этот день ничего не записано</div>'}
+    </div>
+    <div class="sheet-foot"><button class="btn" data-action="day-add" data-date="${date}">＋ Отметить тренировку</button></div>
+  </div>`;
+  overlay.hidden = false;
+  document.body.classList.add("locked");
+}
+
+/* ===== ИСТОРИЯ ===== */
+function historyHTML() {
+  const groups = ["Все"].concat(catalogGroups());
+  const chips = groups.map(g =>
+    `<button class="chip ${ui.hGroup === g ? "active" : ""}" data-action="hist-group" data-group="${esc(g)}">${esc(g)}</button>`
+  ).join("");
+  return `
+  <header class="page-head">
+    <div><h1>История</h1><div class="sub">${state.logs.length} записей всего</div></div>
+  </header>
+  <div class="search"><span class="ico">🔍</span>
+    <input id="hSearch" autocomplete="off" placeholder="Упражнение или заметка" value="${esc(ui.hSearch)}">
+  </div>
+  <div class="chips">${chips}</div>
+  <div id="historyList">${historyListHTML()}</div>
+  `;
+}
+function filteredHistoryLogs() {
+  let logs = state.logs.slice();
+  if (ui.hGroup !== "Все") logs = logs.filter(l => l.group === ui.hGroup);
+  const q = ui.hSearch.trim().toLowerCase();
+  if (q) logs = logs.filter(l => (l.exercise + " " + l.note + " " + l.group).toLowerCase().includes(q));
+  return logs;
+}
+function historyListHTML() {
+  const days = daysWithLogs(filteredHistoryLogs());
+  if (!state.logs.length) {
+    return `<div class="empty">Пока нет записей.<br><br><button class="btn small" data-action="go-workout">Начать тренировку</button></div>`;
+  }
+  if (!days.length) return `<div class="empty">Ничего не найдено</div>`;
+  const shown = days.slice(0, ui.hLimit);
+  const html = shown.map(([date, logs]) => {
+    const sets = logs.reduce((s, l) => s + l.sets.length, 0);
+    const rows = logs.map(l => `
+      <button class="log-row" data-action="edit-log" data-id="${esc(l.id)}">
+        <div class="n"><span class="nm">${esc(l.exercise)}</span>${ui.hGroup === "Все" ? `<span class="grp">${esc(l.group)}</span>` : ""}</div>
+        <div class="sets-line">${esc(setsText(l.sets))}</div>
+        ${l.note ? `<div class="note">${esc(l.note)}</div>` : ""}
+      </button>`).join("");
+    return `<div class="day">
+      <div class="day-head"><b>${esc(fmtDate(date, { weekday: true }))}</b><span class="sub">${logs.length} упр. · ${sets} подх.</span></div>
+      ${rows}
+    </div>`;
+  }).join("");
+  const more = days.length > ui.hLimit
+    ? `<button class="btn ghost small" data-action="hist-more">Показать ещё (${days.length - ui.hLimit})</button>`
+    : "";
+  return html + more;
+}
+
+/* ===== ПРОГРЕСС ===== */
+function metricValue(log, metric) {
+  let best = null, vol = 0, hasVol = false, maxReps = null, total = 0, hasTotal = false;
+  for (const s of log.sets) {
+    const w = num(s.w), r = num(s.r);
+    if (metric === "volume") {
+      if (w != null && w > 0 && r != null) { vol += w * r; hasVol = true; }
+    } else if (metric === "reps") {
+      if (r != null && (maxReps == null || r > maxReps)) maxReps = r;
+    } else if (metric === "repsTotal") {
+      if (r != null) { total += r; hasTotal = true; }
+    } else if (w != null && w > 0) {
+      const v = metric === "e1rm" ? w * (1 + (r != null ? r : 1) / 30) : w;
+      if (best == null || v > best) best = v;
+    }
+  }
+  if (metric === "volume") return hasVol ? vol : null;
+  if (metric === "reps") return maxReps;
+  if (metric === "repsTotal") return hasTotal ? total : null;
+  return best;
+}
+function progressHTML() {
+  const names = [];
+  for (const l of state.logs) if (!names.includes(l.exercise)) names.push(l.exercise);
+  names.sort((a, b) => {
+    const la = lastLogFor(a, null, null), lb = lastLogFor(b, null, null);
+    return (lb ? lb.date : "").localeCompare(la ? la.date : "");
+  });
+  if (!names.length) return `<header class="page-head"><div><h1>Прогресс</h1></div></header>
+    <div class="empty">Пока нет записей. Добавьте первую тренировку.</div>`;
+  if (!ui.pEx || !names.includes(ui.pEx)) ui.pEx = names[0];
+
+  const logs = logsOf(ui.pEx);
+  const last = logs[logs.length - 1];
+  // Есть ли в истории подходы с весом — тогда доступны оба режима: вес и повторения
+  const hasWeight = exerciseHasWeight(ui.pEx);
+  const mode = hasWeight ? (ui.pMode === "reps" ? "reps" : "weight") : "reps";
+  const allowed = mode === "reps" ? ["reps", "repsTotal"] : ["max", "e1rm", "volume"];
+  if (!allowed.includes(ui.pMetric)) ui.pMetric = allowed[0];
+  const metric = ui.pMetric;
+
+  const METRIC_NAMES = { max: "Вес", e1rm: "1ПМ", volume: "Объём", reps: "Повторы", repsTotal: "Всего" };
+  const METRIC_HINT = {
+    max: "Максимальный вес за тренировку",
+    e1rm: "Расчётный 1ПМ по формуле Эпли",
+    volume: "Тоннаж: вес × повторения за тренировку",
+    reps: "Максимум повторений в подходе",
+    repsTotal: "Сумма повторений за тренировку"
+  };
+  const unit = mode === "reps" ? "повт." : "кг";
+
+  const options = names.map(n => `<option value="${esc(n)}" ${n === ui.pEx ? "selected" : ""}>${esc(n)}</option>`).join("");
+  const metricChips = allowed.map(m =>
+    `<button class="chip ${metric === m ? "active" : ""}" data-action="metric" data-metric="${m}">${METRIC_NAMES[m]}</button>`
+  ).join("");
+
+  const bestW = (() => {
+    let best = null;
+    for (const l of logs) for (const s of l.sets) {
+      const w = num(s.w);
+      if (w != null && w > 0 && (!best || w > best.v)) best = { v: w, date: l.date };
+    }
+    return best;
+  })();
+  const bestE = (() => {
+    let best = null;
+    for (const l of logs) for (const s of l.sets) {
+      const w = num(s.w), r = num(s.r);
+      if (w == null || w <= 0) continue;
+      const e = w * (1 + (r != null ? r : 1) / 30);
+      if (!best || e > best.v) best = { v: e, date: l.date };
+    }
+    return best;
+  })();
+  const bestReps = (() => {
+    let best = null;
+    for (const l of logs) for (const s of l.sets) {
+      const r = num(s.r);
+      if (r != null && (!best || r > best.v)) best = { v: r, date: l.date };
+    }
+    return best;
+  })();
+  const bestSessionReps = (() => {
+    let best = null;
+    for (const l of logs) {
+      let sum = 0, has = false;
+      for (const s of l.sets) { const r = num(s.r); if (r != null) { sum += r; has = true; } }
+      if (has && (!best || sum > best.v)) best = { v: sum, date: l.date };
+    }
+    return best;
+  })();
+
+  const statCards = mode === "reps" ? `
+    <div class="stat-grid">
+      <div class="stat"><b>${bestReps ? esc(fmtNum(bestReps.v)) + " повт." : "—"}</b><span>Лучший подход${bestReps ? " · " + esc(fmtDate(bestReps.date)) : ""}</span></div>
+      <div class="stat"><b>${bestSessionReps ? esc(fmtNum(bestSessionReps.v)) + " повт." : "—"}</b><span>Лучшая тренировка</span></div>
+      <div class="stat"><b>${logs.length}</b><span>Тренировок</span></div>
+      <div class="stat"><b>${last ? esc(fmtDate(last.date)) : "—"}</b><span>Последний раз</span></div>
+    </div>` : `
+    <div class="stat-grid">
+      <div class="stat"><b>${bestW ? esc(fmtNum(bestW.v)) + " " + unit : "—"}</b><span>Лучший вес${bestW ? " · " + esc(fmtDate(bestW.date)) : ""}</span></div>
+      <div class="stat"><b>${bestE ? esc(fmtNum(bestE.v)) + " " + unit : "—"}</b><span>Расчётный 1ПМ</span></div>
+      <div class="stat"><b>${logs.length}</b><span>Тренировок</span></div>
+      <div class="stat"><b>${last ? esc(fmtDate(last.date)) : "—"}</b><span>Последний раз</span></div>
+    </div>`;
+
+  const pts = logs.map(l => ({ date: l.date, value: metricValue(l, metric), sets: l.sets })).filter(p => p.value != null);
+  const chart = pts.length
+    ? chartSVG(pts.slice(-24), mode === "reps")
+    : `<div class="empty" style="margin:10px">Нет данных для графика</div>`;
+
+  const prVal = pts.length ? pts.reduce((m, p) => Math.max(m, p.value), -Infinity) : null;
+  const recent = logs.slice(-10).reverse().map(l => {
+    const v = metricValue(l, metric);
+    const isPr = v != null && v === prVal;
+    return `<div class="cat-row">
+      <div><div class="cn">${esc(fmtDate(l.date, { weekday: true }))} ${isPr ? '<span class="pr">PR</span>' : ""}</div>
+        <div class="sets-line">${esc(setsText(l.sets))}</div>
+        ${l.note ? `<div class="note">${esc(l.note)}</div>` : ""}</div>
+      <div class="v muted" style="font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap">${v != null ? esc(fmtNum(v)) + " " + unit : "—"}</div>
+    </div>`;
+  }).join("");
+
+  return `
+  <header class="page-head">
+    <div><h1>Прогресс</h1><div class="sub">${esc(ui.pEx)}${hasWeight ? "" : " · с собственным весом"}</div></div>
+  </header>
+  <select id="progressSelect">${options}</select>
+  ${hasWeight ? `<div class="seg">
+    <button class="${mode === "weight" ? "active" : ""}" data-action="pmode" data-mode="weight">Вес</button>
+    <button class="${mode === "reps" ? "active" : ""}" data-action="pmode" data-mode="reps">Повторения</button>
+  </div>` : ""}
+  <div style="margin-top:14px">${statCards}</div>
+  <h2>Динамика</h2>
+  <div class="chips" style="padding-bottom:6px">${metricChips}</div>
+  <div class="hint" style="margin:0 0 8px; padding-left:2px">${METRIC_HINT[metric]}</div>
+  <div class="chart-wrap">${chart}</div>
+  <h2>Последние тренировки</h2>
+  <div class="card" style="padding:4px 13px">${recent || '<div class="empty" style="border:0;background:none">Нет данных</div>'}</div>
+  `;
+}
+function chartSVG(pts, integer) {
+  const W = 520, H = 190, pl = 42, pr = 14, pt = 16, pb = 24;
+  const vals = pts.map(p => p.value);
+  let min = Math.min(...vals), max = Math.max(...vals);
+  if (min === max) { const d = Math.max(1, Math.abs(max) * 0.05); min -= d; max += d; }
+  const padV = (max - min) * 0.14; min -= padV; max += padV;
+  const iw = W - pl - pr, ih = H - pt - pb;
+  const X = i => pl + (pts.length === 1 ? iw / 2 : iw * i / (pts.length - 1));
+  const Y = v => pt + ih * (1 - (v - min) / (max - min));
+  const line = pts.map((p, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(p.value).toFixed(1)).join(" ");
+  const area = "M" + X(0).toFixed(1) + " " + (pt + ih) + " " +
+    pts.map((p, i) => "L" + X(i).toFixed(1) + " " + Y(p.value).toFixed(1)).join(" ") +
+    " L" + X(pts.length - 1).toFixed(1) + " " + (pt + ih) + " Z";
+  const grid = [0, 0.5, 1].map(t => {
+    const v = max - (max - min) * t, y = pt + ih * t;
+    return `<line x1="${pl}" y1="${y.toFixed(1)}" x2="${W - pr}" y2="${y.toFixed(1)}" stroke="#252b38" stroke-width="1"/>
+      <text x="${pl - 7}" y="${(y + 3.5).toFixed(1)}" fill="#667184" font-size="10" text-anchor="end">${integer ? Math.round(v) : fmtNum(v)}</text>`;
+  }).join("");
+  const dots = pts.map((p, i) =>
+    `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.value).toFixed(1)}" r="${i === pts.length - 1 ? 4 : 2.6}"
+      fill="${i === pts.length - 1 ? "#c7f464" : "#0a0c10"}" stroke="#c7f464" stroke-width="2"/>`
+  ).join("");
+  const last = pts[pts.length - 1];
+  const labels = `<text x="${pl}" y="${H - 6}" fill="#667184" font-size="10">${fmtDate(pts[0].date, { year: false })}</text>
+    <text x="${W - pr}" y="${H - 6}" fill="#667184" font-size="10" text-anchor="end">${fmtDate(last.date, { year: false })}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img">
+    <defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c7f464" stop-opacity=".22"/>
+      <stop offset="100%" stop-color="#c7f464" stop-opacity="0"/>
+    </linearGradient></defs>
+    ${grid}
+    <path d="${area}" fill="url(#ga)"/>
+    <path d="${line}" fill="none" stroke="#c7f464" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    ${dots}${labels}
+  </svg>`;
+}
+
+/* ===== НАСТРОЙКИ ===== */
+function settingsHTML() {
+  const logs = state.logs;
+  const first = logs.length ? logs.reduce((m, l) => l.date < m ? l.date : m, logs[0].date) : null;
+  const last = logs.length ? logs.reduce((m, l) => l.date > m ? l.date : m, logs[0].date) : null;
+  const backupOld = !state.meta.lastExport ||
+    (Date.now() - parseISO(state.meta.lastExport).getTime()) > 14 * 86400000;
+  const banner = backupOld && logs.length
+    ? `<div class="warn-banner">Резервная копия: ${state.meta.lastExport ? "последняя " + esc(fmtDate(state.meta.lastExport)) : "ещё не делали"}.<br>Данные хранятся только в этом браузере — сохраните файл резервной копии.</div>` : "";
+
+  const persistLabel = ui.persisted === true ? "включено" : ui.persisted === false ? "не включено" : "проверяется…";
+  const standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+  const isFile = location.protocol === "file:";
+
+  return `
+  <header class="page-head"><div><h1>Ещё</h1><div class="sub">Данные и настройки</div></div></header>
+  <div class="card set-block">
+    <div class="set-rowline"><span>Приложение</span><span class="v">${standalone ? "установлено" : isFile ? "открыто как файл" : "в браузере"}</span></div>
+    ${ui.canInstall ? `<button class="btn small" data-action="install-app" style="margin-top:10px">Установить на главный экран</button>` : ""}
+    ${isFile ? `<div class="hint" style="margin-top:10px">Chrome не устанавливает страницы, открытые как файл. Откройте приложение по адресу http(s) — тогда в меню появится «Установить приложение».</div>` : (!standalone && !ui.canInstall ? `<div class="hint" style="margin-top:10px">Меню Chrome → «Установить приложение» (или «Добавить на главный экран»).</div>` : "")}
+  </div>
+  ${banner}
+  <div class="stat-grid">
+    <div class="stat"><b>${logs.length}</b><span>записей</span></div>
+    <div class="stat"><b>${state.catalog.length}</b><span>упражнений</span></div>
+    <div class="stat"><b>${first ? esc(fmtDate(first)) : "—"}</b><span>первая запись</span></div>
+    <div class="stat"><b>${last ? esc(fmtDate(last)) : "—"}</b><span>последняя</span></div>
+  </div>
+
+  <h2>Резервная копия</h2>
+  <div class="card set-block">
+    <div class="set-rowline"><span>Экспорт JSON</span><span class="v">полная копия</span></div>
+    <button class="btn small" data-action="export-json" style="margin-top:10px">Скачать резервную копию</button>
+    <div class="row-actions" style="margin-top:8px">
+      <button class="btn ghost small" data-action="copy-json">Скопировать JSON</button>
+      <button class="btn ghost small" data-action="import-json">Импорт JSON</button>
+    </div>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+    <div class="hint" style="margin-top:10px">Импорт понимает резервную копию приложения и JSON с историей (например, треня.json). Можно добавить к текущим данным или заменить их.</div>
+    <div class="hint" style="margin-top:10px">Экспорт CSV — для Excel / Google Таблиц.</div>
+    <button class="btn ghost small" data-action="export-csv" style="margin-top:8px">Экспорт CSV</button>
+  </div>
+
+  <h2>Хранилище</h2>
+  <div class="card set-block">
+    <div class="set-rowline"><span>localStorage</span><span class="v">${logs.length} записей</span></div>
+    <div class="set-rowline"><span>Постоянное хранилище</span><span class="v">${persistLabel}</span></div>
+    <div class="set-rowline"><span>Размер данных</span><span class="v">${Math.round(JSON.stringify(state.logs).length / 1024)} КБ</span></div>
+  </div>
+
+  <h2>Упражнения</h2>
+  <button class="btn ghost" data-action="open-catalog">Упражнения и группы</button>
+
+  <h2>Опасная зона</h2>
+  <div class="row-actions">
+    <button class="btn ghost small" data-action="restore-catalog">Восстановить список упражнений</button>
+    <button class="btn danger small" data-action="clear-all">Удалить всё</button>
+  </div>
+  <div class="hint" style="margin-top:14px">
+    Приложение работает без интернета. Все данные — только на этом устройстве в памяти браузера.
+    Если очистить данные браузера или удалить приложение, записи пропадут. Раз в месяц делайте экспорт JSON.
+  </div>
+  <div class="hint" style="margin-top:10px">
+    Установка с главного экрана работает только для адреса http(s): Chrome не ставит страницы с file://.
+    Выложите index.html, manifest.webmanifest, sw.js и иконки на любой статический хостинг и откройте ссылку.
+  </div>
+  `;
+}
+
+/* ===== РЕДАКТОР ЗАПИСИ ===== */
+function openEditor(logId, opts) {
+  const log = logId ? state.logs.find(l => l.id === logId) : null;
+  if (log) {
+    draft = {
+      id: log.id, date: log.date, group: log.group, exercise: log.exercise,
+      sets: log.sets.map(s => ({ w: s.w, r: s.r })), note: log.note
+    };
+    ui.date = log.date;
+  } else {
+    const o = opts || {};
+    const name = o.name || "", group = o.group || ui.group;
+    const last = name ? lastLogFor(name, o.date || ui.date, null) : null;
+    const n = Math.max(3, Math.min(8, last ? last.sets.length : 3));
+    draft = {
+      id: null, date: o.date || ui.date, group, exercise: name,
+      sets: Array.from({ length: n }, () => ({ w: "", r: "" })), note: ""
+    };
+  }
+  refreshDraftLast();
+  renderEditor();
+  document.body.classList.add("locked");
+  document.getElementById("overlay").hidden = false;
+}
+function refreshDraftLast() {
+  draft.last = draft.exercise ? lastLogFor(draft.exercise, draft.date, draft.id) : null;
+}
+function renderEditor() {
+  refreshDraftLast();
+  const last = draft.last;
+  const lastBlock = last ? `
+    <div class="last-box">
+      <div class="lb-head"><b>Прошлый раз</b><span>${esc(fmtDate(last.date, { weekday: true }))}</span></div>
+      <div class="set-chips">${last.sets.map(s => `<span class="set-chip">${esc(setText(s))}</span>`).join(" ")}</div>
+      ${last.note ? `<div class="note" style="margin-top:7px">${esc(last.note)}</div>` : ""}
+      <button class="btn ghost small" data-action="fill-last" style="margin-top:10px">Заполнить как в прошлый раз</button>
+    </div>` : `<div class="last-box"><div class="lb-head"><b>Прошлый раз</b><span>нет данных</span></div>
+      <div class="hint">Это упражнение ещё не записывалось — введите веса вручную.</div></div>`;
+
+  const rows = draft.sets.map((s, i) => {
+    const ph = last && last.sets[i] ? last.sets[i] : null;
+    return `<div class="set-row">
+      <div class="idx">${i + 1}</div>
+      <input data-set="${i}" data-field="w" inputmode="decimal" autocomplete="off" placeholder="${ph ? esc(ph.w) : "вес"}" value="${esc(s.w)}">
+      <div class="x">×</div>
+      <input data-set="${i}" data-field="r" inputmode="numeric" autocomplete="off" placeholder="${ph ? esc(ph.r) : "повт"}" value="${esc(s.r)}">
+      <button class="del-set" data-action="del-set" data-i="${i}" aria-label="Удалить подход">✕</button>
+    </div>`;
+  }).join("");
+
+  const overlay = document.getElementById("overlay");
+  overlay.innerHTML = `
+  <div class="sheet">
+    <div class="sheet-head">
+      <button class="icon-btn" data-action="close-overlay" aria-label="Закрыть">✕</button>
+      <div class="sheet-title">
+        <div class="t">${esc(draft.exercise || "Новая запись")}</div>
+        <div class="s">${esc(draft.group)} · ${esc(fmtDate(draft.date, { weekday: true }))}</div>
+      </div>
+      <div style="width:38px"></div>
+    </div>
+    <div class="sheet-body">
+      <div class="row-between">
+        <span class="lbl">Дата тренировки</span>
+        <input type="date" class="date-input" id="editDate" value="${draft.date}">
+      </div>
+      ${lastBlock}
+      <div class="set-hint"><span>Вес</span><span>Повторения</span></div>
+      <div class="sets" id="setRows">${rows}</div>
+      <button class="btn ghost small" data-action="add-set" style="margin-top:4px">＋ подход</button>
+      <div class="field">
+        <label>Примечание</label>
+        <textarea id="editNote" rows="2" placeholder="самочувствие, настройки тренажёра…">${esc(draft.note)}</textarea>
+      </div>
+      ${draft.id ? `<button class="btn danger small" data-action="delete-log" style="margin-top:18px">Удалить запись</button>` : ""}
+    </div>
+    <div class="sheet-foot"><button class="btn" data-action="save-log">Сохранить</button></div>
+  </div>`;
+}
+function syncDraftFromInputs() {
+  const overlay = document.getElementById("overlay");
+  overlay.querySelectorAll("[data-set]").forEach(inp => {
+    const i = Number(inp.dataset.set);
+    if (!draft.sets[i]) draft.sets[i] = { w: "", r: "" };
+    draft.sets[i][inp.dataset.field] = inp.value;
+  });
+  const note = overlay.querySelector("#editNote");
+  if (note) draft.note = note.value;
+}
+function closeOverlay() {
+  const overlay = document.getElementById("overlay");
+  overlay.hidden = true;
+  overlay.innerHTML = "";
+  document.body.classList.remove("locked");
+  draft = null;
+  pendingImport = null;
+}
+function saveDraft() {
+  syncDraftFromInputs();
+  const sets = draft.sets
+    .map(s => ({ w: cleanNumber(s.w), r: cleanNumber(s.r) }))
+    .filter(s => s.w !== "" || s.r !== "");
+  if (!sets.length) { toast("Добавьте хотя бы один подход"); return; }
+  if (draft.id) {
+    const log = state.logs.find(l => l.id === draft.id);
+    if (log) {
+      log.date = draft.date; log.group = draft.group; log.exercise = draft.exercise;
+      log.sets = sets; log.note = draft.note.trim();
+    }
+  } else {
+    state.logs.push({
+      id: uid(), date: draft.date, group: draft.group, exercise: draft.exercise,
+      sets, note: draft.note.trim(), order: nextOrder(), createdAt: new Date().toISOString()
+    });
+  }
+  if (!state.catalog.some(c => c.name.toLowerCase() === draft.exercise.toLowerCase())) {
+    state.catalog.push({ group: draft.group, name: draft.exercise });
+    sortCatalog();
+  }
+  ui.date = draft.date;
+  ui.group = draft.group;
+  const savedId = draft.id;
+  persist();
+  closeOverlay();
+  render();
+  toast(savedId ? "Запись обновлена" : "Сохранено");
+}
+
+/* ===== КАТАЛОГ ===== */
+function openCatalog() {
+  renderCatalog();
+  document.body.classList.add("locked");
+  document.getElementById("overlay").hidden = false;
+}
+function renderCatalog() {
+  const groups = catalogGroups();
+  const body = groups.map(g => {
+    const items = state.catalog.filter(c => c.group === g);
+    return `<div class="cat-group">
+      <div class="gt">${esc(g)}</div>
+      ${items.map(c => `<div class="cat-row">
+        <span class="cn">${esc(c.name)}</span>
+        <span class="acts">
+          <button data-action="cat-edit" data-name="${esc(c.name)}" aria-label="Изменить">✎</button>
+          <button data-action="cat-del" data-name="${esc(c.name)}" aria-label="Удалить">🗑</button>
+        </span>
+      </div>`).join("")}
+    </div>`;
+  }).join("");
+
+  document.getElementById("overlay").innerHTML = `
+  <div class="sheet">
+    <div class="sheet-head">
+      <button class="icon-btn" data-action="close-overlay" aria-label="Закрыть">✕</button>
+      <div class="sheet-title"><div class="t">Упражнения</div><div class="s">${state.catalog.length} упражнений · ${groups.length} групп</div></div>
+      <div style="width:38px"></div>
+    </div>
+    <div class="sheet-body">
+      <div class="add-form">
+        <input id="newExName" placeholder="Название упражнения" autocomplete="off">
+        <input id="newExGroup" list="grpList" placeholder="Группа" autocomplete="off">
+        <datalist id="grpList">${groups.map(g => `<option value="${esc(g)}"></option>`).join("")}</datalist>
+        <button class="btn small full" data-action="cat-add">Добавить упражнение</button>
+      </div>
+      <div class="hint" style="margin-top:10px">Переименование меняет название и в истории. Удаление убирает упражнение только из списка — записи остаются.</div>
+      ${body || '<div class="empty" style="margin-top:16px">Список пуст</div>'}
+    </div>
+    <div class="sheet-foot"><button class="btn" data-action="close-overlay">Готово</button></div>
+  </div>`;
+}
+function catAdd() {
+  const nameInp = document.getElementById("newExName");
+  const grpInp = document.getElementById("newExGroup");
+  const name = nameInp.value.trim();
+  const group = grpInp.value.trim() || ui.group || "Другое";
+  if (!name) { toast("Введите название"); nameInp.focus(); return; }
+  const dup = state.catalog.find(c => c.name.toLowerCase() === name.toLowerCase());
+  if (dup) { toast("Такое упражнение уже есть"); return; }
+  state.catalog.push({ group, name });
+  sortCatalog();
+  persist();
+  renderCatalog();
+  render();
+  toast("Упражнение добавлено");
+}
+function catEdit(name) {
+  const item = state.catalog.find(c => c.name === name);
+  if (!item) return;
+  const newName = prompt("Название упражнения:", item.name);
+  if (newName === null) return;
+  const nn = newName.trim();
+  if (!nn) { toast("Название не может быть пустым"); return; }
+  const newGroup = prompt("Группа мышц:", item.group);
+  if (newGroup === null) return;
+  const ng = newGroup.trim() || item.group;
+  const oldName = item.name;
+  item.name = nn;
+  item.group = ng;
+  for (const l of state.logs) {
+    if (l.exercise === oldName) { l.exercise = nn; l.group = ng; }
+  }
+  sortCatalog();
+  persist();
+  renderCatalog();
+  render();
+  toast("Изменено");
+}
+function catDel(name) {
+  if (!confirm('Убрать «' + name + '» из списка упражнений?\nЗаписи в истории останутся.')) return;
+  state.catalog = state.catalog.filter(c => c.name !== name);
+  persist();
+  renderCatalog();
+  render();
+  toast("Убрано из списка");
+}
+
+/* ===== ЭКСПОРТ / ИМПОРТ ===== */
+function download(filename, content, type) {
+  try {
+    const blob = new Blob([content], { type: type || "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    return true;
+  } catch (e) { return false; }
+}
+function exportJSON() {
+  const data = { app: "gymjournal", version: 1, exportedAt: new Date().toISOString(), logs: state.logs, catalog: state.catalog };
+  const ok = download("gym-backup-" + todayISO() + ".json", JSON.stringify(data, null, 1), "application/json");
+  state.meta.lastExport = todayISO();
+  persist();
+  render();
+  toast(ok ? "Файл сохранён" : "Не удалось скачать — используйте «Скопировать»");
+}
+function exportCSV() {
+  const maxSets = Math.max(6, ...state.logs.map(l => l.sets.length));
+  const head = ["Дата", "Группа мышц", "Упражнение"];
+  for (let i = 1; i <= maxSets; i++) head.push("Вес" + i);
+  for (let i = 1; i <= maxSets; i++) head.push("повтор" + i);
+  head.push("Примечание");
+  const q = v => {
+    const s = String(v == null ? "" : v);
+    return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const rows = state.logs.map(l => {
+    const d = parseISO(l.date);
+    const row = [pad(d.getDate()) + "." + pad(d.getMonth() + 1) + "." + d.getFullYear(), l.group, l.exercise];
+    for (let i = 0; i < maxSets; i++) row.push(l.sets[i] ? l.sets[i].w : "");
+    for (let i = 0; i < maxSets; i++) row.push(l.sets[i] ? l.sets[i].r : "");
+    row.push(l.note || "");
+    return row.map(q).join(";");
+  });
+  const csv = "\ufeff" + head.join(";") + "\r\n" + rows.join("\r\n");
+  download("gym-" + todayISO() + ".csv", csv, "text/csv;charset=utf-8");
+  toast("CSV сохранён");
+}
+function importJSONFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(String(reader.result));
+      const rawLogs = Array.isArray(data) ? data : data.logs;
+      if (!Array.isArray(rawLogs) || !rawLogs.length) throw new Error("no logs");
+      pendingImport = {
+        logs: normalizeLogs(rawLogs),
+        catalog: Array.isArray(data.catalog) ? normalizeCatalog(data.catalog) : [],
+        name: file.name || "файл"
+      };
+      showImportSheet();
+    } catch (e) {
+      toast("Не удалось прочитать файл");
+    }
+  };
+  reader.readAsText(file);
+}
+function logSig(l) {
+  return [l.date, l.exercise, (l.sets || []).map(s => s.w + "/" + s.r).join(";"), l.note || ""].join("|");
+}
+function showImportSheet() {
+  const { logs, name } = pendingImport;
+  const dates = logs.map(l => l.date).sort();
+  const have = new Set(state.logs.map(logSig));
+  const fresh = logs.filter(l => !have.has(logSig(l)));
+  const overlay = document.getElementById("overlay");
+  overlay.innerHTML = `
+  <div class="sheet">
+    <div class="sheet-head">
+      <button class="icon-btn" data-action="close-overlay" aria-label="Закрыть">✕</button>
+      <div class="sheet-title"><div class="t">Импорт данных</div><div class="s">${esc(name)}</div></div>
+      <div style="width:38px"></div>
+    </div>
+    <div class="sheet-body">
+      <div class="card">
+        <div class="set-rowline"><span>Записей в файле</span><span class="v">${logs.length}</span></div>
+        <div class="set-rowline"><span>Период</span><span class="v">${esc(fmtDate(dates[0]))} — ${esc(fmtDate(dates[dates.length - 1]))}</span></div>
+        <div class="set-rowline"><span>Уже есть</span><span class="v">${logs.length - fresh.length}</span></div>
+        <div class="set-rowline"><span>Новых</span><span class="v">${fresh.length}</span></div>
+      </div>
+      <button class="btn" data-action="import-merge" ${fresh.length ? "" : "disabled"} style="margin-top:14px">Добавить ${fresh.length} записей</button>
+      <button class="btn ghost" data-action="import-replace">Заменить все данные</button>
+      <button class="btn ghost" data-action="close-overlay">Отмена</button>
+      <div class="hint" style="margin-top:12px">«Добавить» пропускает записи, которые уже есть — совпадают дата, упражнение, подходы и примечание. «Заменить» удалит текущие данные.</div>
+    </div>
+  </div>`;
+  overlay.hidden = false;
+  document.body.classList.add("locked");
+}
+function importFinish(logs, catalog, mode) {
+  if (mode === "replace") {
+    state.logs = logs;
+    state.catalog = catalog.length ? catalog : [];
+  } else {
+    const have = new Set(state.logs.map(logSig));
+    const add = [];
+    for (const l of logs) {
+      const sig = logSig(l);
+      if (have.has(sig)) continue;
+      have.add(sig);
+      add.push(l);
+    }
+    let order = nextOrder();
+    for (const l of add) { l.id = uid(); l.order = order++; }
+    state.logs = state.logs.concat(add);
+    if (catalog.length) {
+      const names = new Set(state.catalog.map(c => c.name.toLowerCase()));
+      for (const c of catalog) {
+        if (names.has(c.name.toLowerCase())) continue;
+        names.add(c.name.toLowerCase());
+        state.catalog.push(c);
+      }
+    }
+    logs = add;
+  }
+  syncCatalog(); sortCatalog();
+  state.meta = Object.assign({}, state.meta, { imported: todayISO() });
+  persist();
+  const last = mostRecentLog();
+  ui.group = last ? last.group : (catalogGroups()[0] || "Все");
+  const dates = logs.map(l => l.date).sort();
+  if (dates.length) ui.tab = "calendar", ui.calMonth = dates[dates.length - 1].slice(0, 7);
+  ui.pEx = "";
+  closeOverlay();
+  render();
+  toast((mode === "replace" ? "Импортировано: " : "Добавлено: ") + logs.length + " записей");
+}
+async function copyJSON() {
+  const text = JSON.stringify({ app: "gymjournal", version: 1, logs: state.logs, catalog: state.catalog });
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("JSON скопирован в буфер");
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast("JSON скопирован"); }
+    catch (err) { toast("Копирование не поддерживается"); }
+    ta.remove();
+  }
+}
+
+/* ===== СОБЫТИЯ ===== */
+document.addEventListener("click", e => {
+  const tabBtn = e.target.closest("#tabbar button");
+  if (tabBtn) {
+    ui.tab = tabBtn.dataset.tab;
+    window.scrollTo(0, 0);
+    render();
+    return;
+  }
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const a = el.dataset.action;
+
+  switch (a) {
+    case "set-group": ui.group = el.dataset.group; render(); break;
+    case "hist-group": ui.hGroup = el.dataset.group; ui.hLimit = 30; render(); break;
+    case "hist-more": ui.hLimit += 30; document.getElementById("historyList").innerHTML = historyListHTML(); break;
+    case "cal-prev": shiftMonth(-1); break;
+    case "cal-next": shiftMonth(1); break;
+    case "cal-today": ui.calMonth = todayISO().slice(0, 7); render(); break;
+    case "cal-day": openDay(el.dataset.date); break;
+    case "day-add":
+      ui.date = el.dataset.date; ui.tab = "workout"; ui.search = "";
+      closeOverlay(); render();
+      break;
+    case "open-ex": openEditor(null, { name: el.dataset.name, group: el.dataset.group, date: ui.date }); break;
+    case "edit-log": openEditor(el.dataset.id); break;
+    case "metric": ui.pMetric = el.dataset.metric; render(); break;
+    case "install-app":
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then(() => {
+          deferredPrompt = null;
+          ui.canInstall = false;
+          if (ui.tab === "settings") render();
+        }).catch(() => {});
+      }
+      break;
+    case "pmode":
+      ui.pMode = el.dataset.mode;
+      ui.pMetric = ui.pMode === "reps" ? "reps" : "max";
+      render();
+      break;
+
+    case "close-overlay": closeOverlay(); break;
+
+    case "add-set":
+      syncDraftFromInputs();
+      draft.sets.push({ w: "", r: "" });
+      document.getElementById("setRows").innerHTML = draft.sets.map((s, i) => {
+        const ph = draft.last && draft.last.sets[i] ? draft.last.sets[i] : null;
+        return `<div class="set-row">
+          <div class="idx">${i + 1}</div>
+          <input data-set="${i}" data-field="w" inputmode="decimal" autocomplete="off" placeholder="${ph ? esc(ph.w) : "вес"}" value="${esc(s.w)}">
+          <div class="x">×</div>
+          <input data-set="${i}" data-field="r" inputmode="numeric" autocomplete="off" placeholder="${ph ? esc(ph.r) : "повт"}" value="${esc(s.r)}">
+          <button class="del-set" data-action="del-set" data-i="${i}" aria-label="Удалить подход">✕</button>
+        </div>`;
+      }).join("");
+      setTimeout(() => {
+        const inputs = document.querySelectorAll("#setRows input[data-field='w']");
+        const lastInp = inputs[inputs.length - 1];
+        if (lastInp) lastInp.focus();
+      }, 30);
+      break;
+
+    case "del-set":
+      syncDraftFromInputs();
+      draft.sets.splice(Number(el.dataset.i), 1);
+      if (!draft.sets.length) draft.sets.push({ w: "", r: "" });
+      renderEditor();
+      break;
+
+    case "fill-last":
+      if (!draft.last) break;
+      syncDraftFromInputs();
+      const n = Math.max(draft.sets.length, draft.last.sets.length);
+      draft.sets = Array.from({ length: n }, (_, i) => {
+        const l = draft.last.sets[i];
+        return l ? { w: l.w, r: l.r } : (draft.sets[i] || { w: "", r: "" });
+      });
+      renderEditor();
+      toast("Подходы заполнены");
+      break;
+
+    case "save-log": saveDraft(); break;
+
+    case "delete-log":
+      if (!draft.id) break;
+      if (!confirm("Удалить эту запись?")) break;
+      state.logs = state.logs.filter(l => l.id !== draft.id);
+      persist();
+      closeOverlay();
+      render();
+      toast("Удалено");
+      break;
+
+    case "open-catalog": openCatalog(); break;
+    case "cat-add": catAdd(); break;
+    case "cat-edit": catEdit(el.dataset.name); break;
+    case "cat-del": catDel(el.dataset.name); break;
+
+    case "export-json": exportJSON(); break;
+    case "export-csv": exportCSV(); break;
+    case "copy-json": copyJSON(); break;
+    case "import-json": document.getElementById("importFile").click(); break;
+    case "import-merge": if (pendingImport) importFinish(pendingImport.logs, pendingImport.catalog, "merge"); break;
+    case "import-replace": if (pendingImport) importFinish(pendingImport.logs, pendingImport.catalog, "replace"); break;
+
+    case "restore-catalog":
+      state.catalog = normalizeCatalog(SEED_CATALOG.concat(state.catalog));
+      syncCatalog(); sortCatalog();
+      persist(); render();
+      toast("Список упражнений восстановлен");
+      break;
+
+    case "go-workout":
+      ui.tab = "workout"; window.scrollTo(0, 0); render();
+      break;
+
+    case "clear-all":
+      if (!confirm("Удалить ВСЕ записи и упражнения?")) break;
+      if (!confirm("Это необратимо. Резервная копия уже сохранена?")) break;
+      state.logs = []; state.catalog = []; state.meta = { created: todayISO() };
+      persist(); ui.pEx = ""; ui.group = "Все"; render();
+      toast("Всё удалено");
+      break;
+  }
+});
+
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.id === "exSearch") {
+    ui.search = t.value;
+    const list = document.getElementById("exList");
+    if (list) list.innerHTML = exerciseListHTML();
+    return;
+  }
+  if (t.id === "hSearch") {
+    ui.hSearch = t.value;
+    ui.hLimit = 30;
+    const list = document.getElementById("historyList");
+    if (list) list.innerHTML = historyListHTML();
+    return;
+  }
+  if (t.id === "editNote") { if (draft) draft.note = t.value; return; }
+  if (t.dataset && t.dataset.set != null && draft) {
+    const i = Number(t.dataset.set);
+    if (!draft.sets[i]) draft.sets[i] = { w: "", r: "" };
+    draft.sets[i][t.dataset.field] = t.value;
+  }
+});
+
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "workoutDate") {
+    ui.date = t.value || todayISO();
+    ui.search = "";
+    render();
+    return;
+  }
+  if (t.id === "editDate" && draft) {
+    draft.date = t.value || todayISO();
+    renderEditor();
+    return;
+  }
+  if (t.id === "progressSelect") {
+    ui.pEx = t.value;
+    ui.pMode = exerciseHasWeight(ui.pEx) ? "weight" : "reps";
+    ui.pMetric = ui.pMode === "reps" ? "reps" : "max";
+    render();
+    return;
+  }
+  if (t.id === "importFile" && t.files && t.files[0]) {
+    importJSONFile(t.files[0]);
+    t.value = "";
+  }
+});
+
+/* ===== СТАРТ ===== */
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  ui.canInstall = true;
+  if (ui.tab === "settings") render();
+});
+window.addEventListener("appinstalled", () => {
+  deferredPrompt = null;
+  ui.canInstall = false;
+  toast("Приложение установлено");
+  if (ui.tab === "settings") render();
+});
+if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  });
+}
+load();
+render();
+if (navigator.storage && navigator.storage.persist) {
+  navigator.storage.persisted().then(p => { ui.persisted = p; if (!p) return navigator.storage.persist(); })
+    .then(ok => { if (ok !== undefined) ui.persisted = ok; if (ui.tab === "settings") render(); })
+    .catch(() => {});
+}
+</script>
+</body>
+</html>
