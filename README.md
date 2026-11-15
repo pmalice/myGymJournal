@@ -1,6 +1,22 @@
 # Дневник тренировок
 
+![PWA](https://img.shields.io/badge/PWA-offline-2ea44f)
+![No dependencies](https://img.shields.io/badge/dependencies-0-blue)
+![Vanilla JS](https://img.shields.io/badge/vanilla-JS-f7df1e?logo=javascript&logoColor=black)
+[![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-live-2ea44f?logo=github)](https://pmalice.github.io/myGymJournal/)
+
 Оффлайн-приложение для учёта тренировок в тренажёрном зале. Работает в браузере, устанавливается на главный экран, данные хранятся локально — без сервера, аккаунта и интернета.
+
+<p align="center">
+  <img src="screenshots/workout.png" width="185" alt="Экран тренировки">
+  <img src="screenshots/calendar.png" width="185" alt="Календарь">
+  <img src="screenshots/history.png" width="185" alt="История">
+  <img src="screenshots/progress.png" width="185" alt="Прогресс">
+</p>
+
+<p align="center">
+  <a href="https://pmalice.github.io/myGymJournal/"><b>Открыть приложение →</b></a>
+</p>
 
 ## Возможности
 
@@ -14,7 +30,7 @@
 
 ## Как пользоваться
 
-Откройте страницу приложения в браузере.
+Откройте [приложение](https://pmalice.github.io/myGymJournal/) в браузере.
 
 - **Android (Chrome):** меню → «Установить приложение» (или кнопка «Установить на главный экран» в разделе «Ещё»).
 - **iOS (Safari):** «Поделиться» → «На экран "Домой"».
