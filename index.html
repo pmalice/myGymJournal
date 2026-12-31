@@ -211,6 +211,46 @@ input::placeholder{color:#5e6878}
 .dot{width:8px; height:8px; border-radius:50%; flex:0 0 auto; display:inline-block}
 .cal-log .nm{display:flex; align-items:center; gap:7px}
 
+/* pulse / rest */
+.hr-bar{display:flex; align-items:center; gap:10px; width:100%; text-align:left; cursor:pointer;
+  background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:11px 14px; margin-bottom:12px}
+.hr-bar:active{background:var(--surface2)}
+.hr-bar .hr-ico{font-size:18px; line-height:1; color:#ff8fa3}
+.hr-bar .hr-txt{font-weight:600; font-size:14.5px}
+.hr-bar .hr-val{margin-left:auto; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap}
+.hr-bar.on .hr-val{color:#ff9db0}
+.hr-bar.ready{border-color:rgba(199,244,100,.55); background:linear-gradient(180deg,rgba(199,244,100,.08),rgba(199,244,100,.02))}
+.hr-bar.ready .hr-val{color:var(--accent); font-weight:700}
+.hr-bar.resting .hr-ico{animation:hrpulse 1.2s ease-in-out infinite}
+@keyframes hrpulse{0%,100%{transform:scale(1); opacity:1}50%{transform:scale(1.18); opacity:.7}}
+.hr-top{display:flex; flex-direction:column; align-items:center; padding:6px 0 16px; text-align:center}
+.hr-bpm{display:flex; align-items:baseline; gap:8px; line-height:1}
+.hr-bpm #hrBpm{font-size:84px; font-weight:800; letter-spacing:-.04em; font-variant-numeric:tabular-nums}
+.hr-bpm #hrBpm.stale{opacity:.45}
+.hr-bpm #hrBpm.no-bpm{font-size:44px; color:var(--muted); font-weight:600; letter-spacing:0}
+.hr-bpm #hrBpm.low{color:var(--accent)}
+.hr-bpm small{font-size:15px; color:var(--muted)}
+.hr-state{display:inline-block; margin-top:10px; padding:6px 14px; border-radius:99px; font-size:13.5px; font-weight:600;
+  background:var(--surface2); border:1px solid var(--border); color:var(--muted)}
+.hr-state.ok{color:var(--text)}
+.hr-state.rest{color:#ffcf7a; border-color:rgba(255,207,122,.35); background:rgba(255,207,122,.08)}
+.hr-state.ready{color:var(--accent-ink); background:var(--accent); border-color:var(--accent)}
+.hr-state.bad{color:var(--danger); border-color:rgba(255,107,107,.3); background:rgba(255,107,107,.08)}
+.hr-state.muted{color:var(--muted)}
+.hr-stats{display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:14px}
+.hr-stat{background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:10px 6px; text-align:center}
+.hr-stat span{display:block; font-size:11.5px; color:var(--muted)}
+.hr-stat b{display:block; font-size:20px; letter-spacing:-.02em; font-variant-numeric:tabular-nums; margin-top:2px}
+.hr-threshold{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:18px;
+  background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 14px}
+.hr-threshold label{font-size:13.5px; color:#c9d1df}
+.hr-thr-in{display:flex; align-items:center; gap:6px; flex:0 0 auto}
+.hr-thr-in input{width:76px; text-align:center; padding:8px 6px; font-weight:700; font-variant-numeric:tabular-nums}
+.hr-thr-in span{font-size:12px; color:var(--muted)}
+.hr-last{margin-top:14px; font-size:13px; color:#c9d1df; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px 12px}
+.hr-last b{font-variant-numeric:tabular-nums}
+.day-hr{font-size:12px; color:#ff9db0; margin:-4px 2px 8px; font-variant-numeric:tabular-nums}
+
 #toast{position:fixed; left:50%; bottom:calc(88px + env(safe-area-inset-bottom)); transform:translate(-50%,12px);
   background:#222937; border:1px solid #364054; color:var(--text); padding:10px 16px; border-radius:99px;
   font-size:13.5px; z-index:200; opacity:0; pointer-events:none; transition:opacity .2s, transform .2s;
@@ -262,7 +302,7 @@ function groupColor(g) {
   return FALLBACK_COLORS[h % FALLBACK_COLORS.length];
 }
 
-const state = { version: 1, logs: [], catalog: [], meta: {} };
+const state = { version: 1, logs: [], catalog: [], meta: {}, pulse: { threshold: 120, sessions: [], lastDeviceName: "" } };
 const ui = {
   tab: "workout", date: "", group: "", search: "",
   hGroup: "Все", hSearch: "", hLimit: 30,
@@ -274,12 +314,28 @@ const ui = {
 let draft = null;
 let pendingImport = null;
 let deferredPrompt = null;
+const hr = {
+  connected: false, connecting: false, device: null, characteristic: null,
+  name: "", bpm: null, lastAt: 0,
+  resting: false, restStart: 0, peak: null, ready: false, readyAt: 0, alerted: false,
+  sheetOpen: false, wakeLock: null, audio: null
+};
 
 /* ---------- helpers ---------- */
 const pad = n => String(n).padStart(2, "0");
 function todayISO() {
   const d = new Date();
+  return isoFromDate(d);
+}
+function isoFromDate(d) {
   return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+}
+function hrFmt(sec) {
+  sec = Math.max(0, Math.round(Number(sec) || 0));
+  return pad(Math.floor(sec / 60)) + ":" + pad(sec % 60);
+}
+function hrSupported() {
+  return typeof navigator !== "undefined" && !!navigator.bluetooth;
 }
 function parseISO(s) {
   const p = String(s).split("-").map(Number);
@@ -376,6 +432,33 @@ function normalizeCatalog(arr) {
   }
   return out;
 }
+function normalizePulse(p) {
+  p = p && typeof p === "object" ? p : {};
+  let threshold = Math.round(Number(p.threshold));
+  if (!Number.isFinite(threshold) || threshold <= 0) threshold = 120;
+  threshold = Math.max(60, Math.min(200, threshold));
+  const raw = Array.isArray(p.sessions) ? p.sessions : [];
+  const sessions = [];
+  for (const s of raw) {
+    if (!s || !s.date) continue;
+    const start = Number(s.start);
+    if (!Number.isFinite(start)) continue;
+    const peak = s.peak == null || s.peak === "" ? null : Math.round(Number(s.peak));
+    const end = s.end == null || s.end === "" ? null : Math.round(Number(s.end));
+    sessions.push({
+      id: s.id || ("p" + start + "-" + sessions.length),
+      date: String(s.date).slice(0, 10),
+      start,
+      sec: Math.max(0, Math.round(Number(s.sec) || 0)),
+      peak: Number.isFinite(peak) ? peak : null,
+      end: Number.isFinite(end) ? end : null,
+      threshold: Number.isFinite(Number(s.threshold)) ? Number(s.threshold) : threshold,
+      ready: !!s.ready
+    });
+  }
+  sessions.sort((a, b) => a.start - b.start);
+  return { threshold, sessions: sessions.slice(-2000), lastDeviceName: String(p.lastDeviceName || "") };
+}
 function syncCatalog() {
   const seen = new Set(state.catalog.map(c => c.name.toLowerCase()));
   for (const l of state.logs) {
@@ -385,7 +468,7 @@ function syncCatalog() {
 }
 function persist() {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ version: 1, logs: state.logs, catalog: state.catalog, meta: state.meta }));
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, logs: state.logs, catalog: state.catalog, meta: state.meta, pulse: state.pulse }));
     return true;
   } catch (e) {
     toast("Не удалось сохранить: нет места или запрещён localStorage");
@@ -403,10 +486,12 @@ function load() {
     state.logs = normalizeLogs(data.logs);
     state.catalog = normalizeCatalog(data.catalog);
     state.meta = data.meta || {};
+    state.pulse = normalizePulse(data.pulse);
   } else {
     state.logs = normalizeLogs(SEED_LOGS);
     state.catalog = normalizeCatalog(SEED_CATALOG);
     state.meta = { created: todayISO(), seeded: true };
+    state.pulse = normalizePulse(null);
     syncCatalog();
     persist();
   }
@@ -491,6 +576,7 @@ function render() {
   else if (ui.tab === "progress") app.innerHTML = progressHTML();
   else app.innerHTML = settingsHTML();
   document.querySelectorAll("#tabbar button").forEach(b => b.classList.toggle("active", b.dataset.tab === ui.tab));
+  if (typeof hrUpdateUI === "function") hrUpdateUI();
 }
 
 /* ===== ТРЕНИРОВКА ===== */
@@ -513,6 +599,11 @@ function workoutHTML() {
     </div>
     <input type="date" class="date-input" id="workoutDate" value="${ui.date}">
   </header>
+  <button class="hr-bar" data-action="open-hr" id="hrBar">
+    <span class="hr-ico">♥</span>
+    <span class="hr-txt">Пульс и отдых</span>
+    <span class="hr-val" id="hrBarVal">${esc(hrBarText())}</span>
+  </button>
   <div class="search"><span class="ico">🔍</span>
     <input id="exSearch" autocomplete="off" placeholder="Найти упражнение" value="${esc(ui.search)}">
   </div>
@@ -706,8 +797,10 @@ function historyListHTML() {
         <div class="sets-line">${esc(setsText(l.sets))}</div>
         ${l.note ? `<div class="note">${esc(l.note)}</div>` : ""}
       </button>`).join("");
+    const hrLine = hrDayLine(date);
     return `<div class="day">
       <div class="day-head"><b>${esc(fmtDate(date, { weekday: true }))}</b><span class="sub">${logs.length} упр. · ${sets} подх.</span></div>
+      ${hrLine}
       ${rows}
     </div>`;
   }).join("");
@@ -950,6 +1043,13 @@ function settingsHTML() {
     <div class="set-rowline"><span>Размер данных</span><span class="v">${Math.round(JSON.stringify(state.logs).length / 1024)} КБ</span></div>
   </div>
 
+  <h2>Пульс</h2>
+  <div class="card set-block">
+    <div class="set-rowline"><span>Порог восстановления</span><span class="v">≤ ${state.pulse.threshold} уд/мин</span></div>
+    <div class="set-rowline"><span>Записей отдыха</span><span class="v">${state.pulse.sessions.length}</span></div>
+    <button class="btn ghost small" data-action="open-hr" style="margin-top:10px">Пульс и отдых</button>
+  </div>
+
   <h2>Упражнения</h2>
   <button class="btn ghost" data-action="open-catalog">Упражнения и группы</button>
 
@@ -1059,6 +1159,7 @@ function syncDraftFromInputs() {
   if (note) draft.note = note.value;
 }
 function closeOverlay() {
+  if (hr.sheetOpen) { hr.sheetOpen = false; hrReleaseWake(); }
   const overlay = document.getElementById("overlay");
   overlay.hidden = true;
   overlay.innerHTML = "";
@@ -1096,6 +1197,299 @@ function saveDraft() {
   render();
   toast(savedId ? "Запись обновлена" : "Сохранено");
 }
+
+/* ===== ПУЛЬС И ОТДЫХ ===== */
+function pulseOn(date) {
+  return state.pulse.sessions.filter(s => s.date === date);
+}
+function hrDayLine(date) {
+  const ps = pulseOn(date);
+  if (!ps.length) return "";
+  const peaks = ps.map(s => s.peak).filter(v => v != null);
+  const maxPeak = peaks.length ? Math.max(...peaks) : null;
+  const avgSec = Math.round(ps.reduce((a, s) => a + (s.sec || 0), 0) / ps.length);
+  return `<div class="day-hr">♥ Отдых: ${ps.length}${maxPeak != null ? " · пик " + maxPeak : ""}${avgSec ? " · сред. " + hrFmt(avgSec) : ""}</div>`;
+}
+function hrBarText() {
+  if (hr.resting) return hr.ready ? "готов" : hrFmt((Date.now() - hr.restStart) / 1000);
+  if (hr.connected) return hr.bpm != null ? hr.bpm + " уд/мин" : "подключён";
+  return "подключить";
+}
+function hrEnsureAudio() {
+  try {
+    if (!hr.audio) hr.audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (hr.audio.state === "suspended") hr.audio.resume().catch(() => {});
+  } catch (e) {}
+}
+function hrAlert() {
+  try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+  try {
+    if (!hr.audio) return;
+    const ctx = hr.audio, t = ctx.currentTime;
+    [[0, 880], [0.22, 1175]].forEach(([dt, f]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t + dt);
+      g.gain.exponentialRampToValueAtTime(0.15, t + dt + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.18);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t + dt); o.stop(t + dt + 0.2);
+    });
+  } catch (e) {}
+}
+async function hrAcquireWake() {
+  try {
+    if (!("wakeLock" in navigator) || hr.wakeLock) return;
+    const lock = await navigator.wakeLock.request("screen");
+    if (!hr.sheetOpen) { try { await lock.release(); } catch (e) {} return; }
+    hr.wakeLock = lock;
+    lock.addEventListener("release", () => { if (hr.wakeLock === lock) hr.wakeLock = null; });
+  } catch (e) { hr.wakeLock = null; }
+}
+function hrReleaseWake() {
+  try { if (hr.wakeLock) hr.wakeLock.release(); } catch (e) {}
+  hr.wakeLock = null;
+}
+function hrUpdateUI() {
+  const now = Date.now();
+  const stale = !!(hr.connected && hr.lastAt && (now - hr.lastAt > 8000));
+
+  const barVal = document.getElementById("hrBarVal");
+  if (barVal) {
+    const txt = hrBarText();
+    if (barVal.textContent !== txt) barVal.textContent = txt;
+    const bar = barVal.closest(".hr-bar");
+    if (bar) {
+      bar.classList.toggle("on", hr.connected);
+      bar.classList.toggle("resting", hr.resting && !hr.ready);
+      bar.classList.toggle("ready", hr.resting && hr.ready);
+    }
+  }
+
+  const bpmEl = document.getElementById("hrBpm");
+  if (!bpmEl) return;
+  const bpmTxt = hr.bpm != null ? String(hr.bpm) : "—";
+  if (bpmEl.textContent !== bpmTxt) bpmEl.textContent = bpmTxt;
+  bpmEl.classList.toggle("no-bpm", hr.bpm == null);
+  bpmEl.classList.toggle("stale", stale);
+  bpmEl.classList.toggle("low", hr.resting && hr.ready);
+
+  const stateEl = document.getElementById("hrState");
+  if (stateEl) {
+    let st, cls;
+    if (!hr.connected) {
+      if (!hrSupported()) { st = "Web Bluetooth недоступен"; cls = "bad"; }
+      else if (hr.connecting) { st = "Подключение…"; cls = "muted"; }
+      else { st = "Подключите пульсометр"; cls = "muted"; }
+    } else if (!hr.resting) {
+      if (stale || hr.bpm == null) { st = "Ждём данные с датчика"; cls = "rest"; }
+      else { st = "Пульсометр подключён"; cls = "ok"; }
+    } else if (hr.ready) {
+      st = "Готов — можно начинать"; cls = "ready";
+    } else {
+      st = stale ? "Отдых · нет сигнала" : "Идёт восстановление"; cls = "rest";
+    }
+    if (stateEl.textContent !== st) stateEl.textContent = st;
+    stateEl.className = "hr-state " + cls;
+  }
+
+  const act = document.getElementById("hrAction");
+  if (act) {
+    const txt = hr.resting ? "Начать подход" : "Подход завершён";
+    if (act.textContent !== txt) act.textContent = txt;
+    const cls = "btn " + (hr.resting ? (hr.ready ? "" : "ghost") : (hr.connected ? "" : "ghost"));
+    if (act.className !== cls) act.className = cls;
+  }
+  const cancelWrap = document.getElementById("hrCancelWrap");
+  if (cancelWrap) cancelWrap.hidden = !hr.resting;
+
+  const elapsed = hr.resting ? (((hr.ready && hr.readyAt) ? hr.readyAt : now) - hr.restStart) : 0;
+  const timerEl = document.getElementById("hrTimer");
+  if (timerEl) {
+    const t = hr.resting ? hrFmt(elapsed / 1000) : "00:00";
+    if (timerEl.textContent !== t) timerEl.textContent = t;
+  }
+  const peakEl = document.getElementById("hrPeak");
+  if (peakEl) {
+    const p = hr.resting && hr.peak != null ? String(hr.peak) : "—";
+    if (peakEl.textContent !== p) peakEl.textContent = p;
+  }
+  const devEl = document.getElementById("hrDevLine");
+  if (devEl) {
+    const d = !hr.connected ? "датчик не подключён" : (hr.name || "пульсометр") + (stale ? " · нет сигнала" : " · подключён");
+    if (devEl.textContent !== d) devEl.textContent = d;
+  }
+  const thrShow = document.getElementById("hrThrShow");
+  if (thrShow) {
+    const ts = String(state.pulse.threshold);
+    if (thrShow.textContent !== ts) thrShow.textContent = ts;
+  }
+}
+function renderHRSheet() {
+  const lastS = state.pulse.sessions.length ? state.pulse.sessions[state.pulse.sessions.length - 1] : null;
+  const sup = hrSupported();
+  const overlay = document.getElementById("overlay");
+  overlay.innerHTML = `
+  <div class="sheet">
+    <div class="sheet-head">
+      <button class="icon-btn" data-action="hr-close" aria-label="Закрыть">✕</button>
+      <div class="sheet-title"><div class="t">Пульс и отдых</div><div class="s" id="hrDevLine"></div></div>
+      <div style="width:38px"></div>
+    </div>
+    <div class="sheet-body">
+      ${sup ? "" : `<div class="warn-banner">Web Bluetooth недоступен. Нужен Chrome на Android или компьютере и адрес https:// (или localhost). В файловой версии (file://) пульсометр подключить нельзя.</div>`}
+      <div class="hr-top">
+        <div class="hr-bpm"><span id="hrBpm">—</span><small>уд/мин</small></div>
+        <div class="hr-state" id="hrState"></div>
+      </div>
+      <div class="hr-stats">
+        <div class="hr-stat"><span>Отдых</span><b id="hrTimer">00:00</b></div>
+        <div class="hr-stat"><span>Пик</span><b id="hrPeak">—</b></div>
+        <div class="hr-stat"><span>Порог</span><b id="hrThrShow">${state.pulse.threshold}</b></div>
+      </div>
+      <button class="btn" id="hrAction" data-action="hr-action">Подход завершён</button>
+      <div id="hrCancelWrap" hidden><button class="btn ghost small" data-action="hr-cancel" style="margin-top:8px">Отменить отдых</button></div>
+      <div class="hr-threshold">
+        <label for="hrThreshold">Готов, когда пульс не выше</label>
+        <div class="hr-thr-in">
+          <input id="hrThreshold" type="number" inputmode="numeric" min="60" max="200" step="1" value="${state.pulse.threshold}">
+          <span>уд/мин</span>
+        </div>
+      </div>
+      ${sup ? `<div class="row-actions" style="margin-top:10px">
+        <button class="btn ghost small" data-action="hr-connect" ${hr.connecting ? "disabled" : ""}>${hr.connecting ? "Подключение…" : hr.connected ? "Переподключить" : "Подключить пульсометр"}</button>
+        ${hr.connected ? '<button class="btn ghost small" data-action="hr-disconnect">Отключить</button>' : ""}
+      </div>` : ""}
+      <div class="hint" style="margin-top:12px">Нажмите «Подход завершён» после подхода — начнётся отсчёт отдыха. Когда пульс опустится до порога, телефон подаст звук и вибрацию. Пока открыт этот экран, он не гаснет.</div>
+      <div class="hr-last" id="hrLast">${lastS ? `Последний отдых: <b>${hrFmt(lastS.sec)}</b>${lastS.peak != null ? ` · пик ${lastS.peak}` : ""}${lastS.end != null ? ` → ${lastS.end}` : ""}${lastS.ready === false ? " · не дождались" : ""}` : "Сохранённых записей отдыха пока нет."}</div>
+    </div>
+  </div>`;
+  hrUpdateUI();
+}
+function openHR() {
+  hr.sheetOpen = true;
+  renderHRSheet();
+  document.getElementById("overlay").hidden = false;
+  document.body.classList.add("locked");
+  hrAcquireWake();
+}
+function hrOnNotify(e) {
+  const v = e.target.value;
+  if (!v) return;
+  const flags = v.getUint8(0);
+  const bpm = (flags & 0x01) ? v.getUint16(1, true) : v.getUint8(1);
+  if (!bpm) return;
+  hr.bpm = bpm;
+  hr.lastAt = Date.now();
+  if (hr.resting) {
+    if (hr.peak == null || bpm > hr.peak) hr.peak = bpm;
+    if (!hr.ready && bpm <= state.pulse.threshold) {
+      hr.ready = true;
+      hr.readyAt = Date.now();
+      if (!hr.alerted) { hr.alerted = true; hrAlert(); }
+    }
+  }
+  hrUpdateUI();
+}
+function hrOnDisconnect() {
+  if (!hr.connected) return;
+  hr.connected = false; hr.bpm = null; hr.lastAt = 0; hr.device = null; hr.characteristic = null;
+  if (hr.sheetOpen) renderHRSheet(); else hrUpdateUI();
+  toast("Пульсометр отключён");
+}
+async function hrConnect() {
+  if (!hrSupported()) { toast("Web Bluetooth недоступен в этом браузере"); return; }
+  if (hr.connecting) return;
+  hrEnsureAudio();
+  hr.connecting = true;
+  if (hr.sheetOpen) renderHRSheet();
+  try {
+    let device = null;
+    if (navigator.bluetooth.getDevices && state.pulse.lastDeviceName) {
+      try {
+        const known = (await navigator.bluetooth.getDevices()).find(d => d.name === state.pulse.lastDeviceName);
+        if (known) {
+          device = known;
+          if (!device.gatt.connected) await device.gatt.connect();
+        }
+      } catch (e) { device = null; }
+    }
+    if (!device || !device.gatt.connected) {
+      device = await navigator.bluetooth.requestDevice({ filters: [{ services: ["heart_rate"] }] });
+      await device.gatt.connect();
+    }
+    const service = await device.gatt.getPrimaryService("heart_rate");
+    const ch = await service.getCharacteristic("heart_rate_measurement");
+    await ch.startNotifications();
+    if (hr.device && hr.device !== device) {
+      try { hr.device.removeEventListener("gattserverdisconnected", hrOnDisconnect); } catch (e) {}
+    }
+    if (hr.characteristic && hr.characteristic !== ch) {
+      try { hr.characteristic.removeEventListener("characteristicvaluechanged", hrOnNotify); } catch (e) {}
+    }
+    ch.addEventListener("characteristicvaluechanged", hrOnNotify);
+    device.addEventListener("gattserverdisconnected", hrOnDisconnect);
+    hr.device = device; hr.characteristic = ch;
+    hr.connected = true; hr.name = device.name || "Пульсометр";
+    hr.bpm = null; hr.lastAt = 0;
+    state.pulse.lastDeviceName = hr.name;
+    persist();
+    hr.connecting = false;
+    if (hr.sheetOpen) renderHRSheet(); else hrUpdateUI();
+    toast("Пульсометр подключён");
+  } catch (e) {
+    hr.connecting = false;
+    if (hr.sheetOpen) renderHRSheet();
+    if (e && e.name === "NotFoundError") return;
+    toast("Не удалось подключиться: " + (e && e.message ? e.message : "ошибка"));
+  }
+}
+function hrDisconnect() {
+  const d = hr.device;
+  hr.connected = false; hr.bpm = null; hr.lastAt = 0; hr.device = null; hr.characteristic = null;
+  try { if (d && d.gatt && d.gatt.connected) d.gatt.disconnect(); } catch (e) {}
+  if (hr.sheetOpen) renderHRSheet(); else hrUpdateUI();
+  toast("Пульсометр отключён");
+}
+function hrStartRest() {
+  if (!hr.connected) { toast("Сначала подключите пульсометр"); return; }
+  hrEnsureAudio();
+  hr.resting = true;
+  hr.restStart = Date.now();
+  hr.peak = hr.bpm != null ? hr.bpm : null;
+  hr.ready = false; hr.readyAt = 0; hr.alerted = false;
+  if (hr.bpm != null && hr.bpm <= state.pulse.threshold) {
+    hr.ready = true; hr.readyAt = Date.now(); hr.alerted = true;
+  }
+  if (hr.sheetOpen) renderHRSheet(); else hrUpdateUI();
+}
+function hrFinishRest() {
+  if (!hr.resting) return;
+  const now = Date.now();
+  const endTs = (hr.ready && hr.readyAt) ? hr.readyAt : now;
+  const sec = Math.max(0, Math.round((endTs - hr.restStart) / 1000));
+  const peak = hr.peak, endBpm = hr.bpm;
+  let saved = false;
+  if (peak != null || endBpm != null) {
+    state.pulse.sessions.push({
+      id: uid(), date: isoFromDate(new Date(hr.restStart)), start: hr.restStart,
+      sec, peak, end: endBpm, threshold: state.pulse.threshold, ready: !!hr.ready
+    });
+    if (state.pulse.sessions.length > 2000) state.pulse.sessions = state.pulse.sessions.slice(-2000);
+    persist();
+    saved = true;
+  }
+  hr.resting = false; hr.ready = false; hr.peak = null; hr.readyAt = 0; hr.alerted = false;
+  if (hr.sheetOpen) renderHRSheet(); else hrUpdateUI();
+  if (saved) toast("Отдых сохранён: " + hrFmt(sec));
+}
+function hrCancelRest() {
+  hr.resting = false; hr.ready = false; hr.peak = null; hr.readyAt = 0; hr.alerted = false;
+  if (hr.sheetOpen) renderHRSheet(); else hrUpdateUI();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && hr.sheetOpen && !hr.wakeLock) hrAcquireWake();
+});
 
 /* ===== КАТАЛОГ ===== */
 function openCatalog() {
@@ -1198,7 +1592,7 @@ function download(filename, content, type) {
   } catch (e) { return false; }
 }
 function exportJSON() {
-  const data = { app: "gymjournal", version: 1, exportedAt: new Date().toISOString(), logs: state.logs, catalog: state.catalog };
+  const data = { app: "gymjournal", version: 1, exportedAt: new Date().toISOString(), logs: state.logs, catalog: state.catalog, pulse: state.pulse };
   const ok = download("gym-backup-" + todayISO() + ".json", JSON.stringify(data, null, 1), "application/json");
   state.meta.lastExport = todayISO();
   persist();
@@ -1237,6 +1631,7 @@ function importJSONFile(file) {
       pendingImport = {
         logs: normalizeLogs(rawLogs),
         catalog: Array.isArray(data.catalog) ? normalizeCatalog(data.catalog) : [],
+        pulse: data && !Array.isArray(data) && data.pulse ? normalizePulse(data.pulse) : null,
         name: file.name || "файл"
       };
       showImportSheet();
@@ -1278,10 +1673,11 @@ function showImportSheet() {
   overlay.hidden = false;
   document.body.classList.add("locked");
 }
-function importFinish(logs, catalog, mode) {
+function importFinish(logs, catalog, pulse, mode) {
   if (mode === "replace") {
     state.logs = logs;
     state.catalog = catalog.length ? catalog : [];
+    if (pulse) state.pulse = normalizePulse(pulse);
   } else {
     const have = new Set(state.logs.map(logSig));
     const add = [];
@@ -1302,6 +1698,15 @@ function importFinish(logs, catalog, mode) {
         state.catalog.push(c);
       }
     }
+    if (pulse && pulse.sessions && pulse.sessions.length) {
+      const have = new Set(state.pulse.sessions.map(s => s.date + "|" + s.start));
+      for (const s of pulse.sessions) {
+        const k = s.date + "|" + s.start;
+        if (!have.has(k)) { have.add(k); state.pulse.sessions.push(s); }
+      }
+      state.pulse.sessions.sort((a, b) => a.start - b.start);
+      if (state.pulse.sessions.length > 2000) state.pulse.sessions = state.pulse.sessions.slice(-2000);
+    }
     logs = add;
   }
   syncCatalog(); sortCatalog();
@@ -1317,7 +1722,7 @@ function importFinish(logs, catalog, mode) {
   toast((mode === "replace" ? "Импортировано: " : "Добавлено: ") + logs.length + " записей");
 }
 async function copyJSON() {
-  const text = JSON.stringify({ app: "gymjournal", version: 1, logs: state.logs, catalog: state.catalog });
+  const text = JSON.stringify({ app: "gymjournal", version: 1, logs: state.logs, catalog: state.catalog, pulse: state.pulse });
   try {
     await navigator.clipboard.writeText(text);
     toast("JSON скопирован в буфер");
@@ -1427,6 +1832,13 @@ document.addEventListener("click", e => {
       toast("Удалено");
       break;
 
+    case "open-hr": openHR(); break;
+    case "hr-close": closeOverlay(); render(); break;
+    case "hr-action": if (hr.resting) hrFinishRest(); else hrStartRest(); break;
+    case "hr-cancel": hrCancelRest(); break;
+    case "hr-connect": hrConnect(); break;
+    case "hr-disconnect": hrDisconnect(); break;
+
     case "open-catalog": openCatalog(); break;
     case "cat-add": catAdd(); break;
     case "cat-edit": catEdit(el.dataset.name); break;
@@ -1436,8 +1848,8 @@ document.addEventListener("click", e => {
     case "export-csv": exportCSV(); break;
     case "copy-json": copyJSON(); break;
     case "import-json": document.getElementById("importFile").click(); break;
-    case "import-merge": if (pendingImport) importFinish(pendingImport.logs, pendingImport.catalog, "merge"); break;
-    case "import-replace": if (pendingImport) importFinish(pendingImport.logs, pendingImport.catalog, "replace"); break;
+    case "import-merge": if (pendingImport) importFinish(pendingImport.logs, pendingImport.catalog, pendingImport.pulse, "merge"); break;
+    case "import-replace": if (pendingImport) importFinish(pendingImport.logs, pendingImport.catalog, pendingImport.pulse, "replace"); break;
 
     case "restore-catalog":
       state.catalog = normalizeCatalog(SEED_CATALOG.concat(state.catalog));
@@ -1454,6 +1866,8 @@ document.addEventListener("click", e => {
       if (!confirm("Удалить ВСЕ записи и упражнения?")) break;
       if (!confirm("Это необратимо. Резервная копия уже сохранена?")) break;
       state.logs = []; state.catalog = []; state.meta = { created: todayISO() };
+      state.pulse = normalizePulse(null);
+      if (hr.resting) hrCancelRest();
       persist(); ui.pEx = ""; ui.group = "Все"; render();
       toast("Всё удалено");
       break;
@@ -1503,6 +1917,17 @@ document.addEventListener("change", e => {
     render();
     return;
   }
+  if (t.id === "hrThreshold") {
+    let v = Math.round(Number(t.value));
+    if (!Number.isFinite(v) || v <= 0) v = state.pulse.threshold;
+    v = Math.max(60, Math.min(200, v));
+    state.pulse.threshold = v;
+    persist();
+    if (hr.sheetOpen) renderHRSheet();
+    hrUpdateUI();
+    toast("Порог: " + v + " уд/мин");
+    return;
+  }
   if (t.id === "importFile" && t.files && t.files[0]) {
     importJSONFile(t.files[0]);
     t.value = "";
@@ -1529,6 +1954,7 @@ if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
 }
 load();
 render();
+setInterval(hrUpdateUI, 300);
 if (navigator.storage && navigator.storage.persist) {
   navigator.storage.persisted().then(p => { ui.persisted = p; if (!p) return navigator.storage.persist(); })
     .then(ok => { if (ok !== undefined) ui.persisted = ok; if (ui.tab === "settings") render(); })
