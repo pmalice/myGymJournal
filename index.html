@@ -249,6 +249,26 @@ input::placeholder{color:#5e6878}
 .hr-thr-in span{font-size:12px; color:var(--muted)}
 .hr-last{margin-top:14px; font-size:13px; color:#c9d1df; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px 12px}
 .hr-last b{font-variant-numeric:tabular-nums}
+.hr-strip{display:flex; align-items:center; gap:10px; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:10px 12px; margin-top:12px}
+.hrs-l{display:flex; align-items:baseline; gap:6px; flex:0 0 auto}
+.hrs-heart{color:#ff8fa3; font-size:15px}
+.hrs-bpm{font-size:30px; font-weight:800; letter-spacing:-.03em; font-variant-numeric:tabular-nums; line-height:1}
+.hrs-bpm.no-bpm{font-size:22px; color:var(--muted)}
+.hrs-bpm.stale{opacity:.45}
+.hrs-bpm.low{color:var(--accent)}
+.hrs-mid{flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:3px}
+.hr-strip .hr-state{margin-top:0; padding:3px 9px; font-size:11.5px; line-height:1.35; white-space:normal}
+.hrs-meta{font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums}
+.hrs-btn{flex:0 0 auto; background:var(--surface2); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:8px 10px; font-size:12.5px; font-weight:600; cursor:pointer}
+.hrs-btn[disabled]{opacity:.6}
+.hrs-btn[hidden]{display:none}
+.saved-head{display:flex; justify-content:space-between; align-items:baseline; font-size:12.5px; color:#c9d1df; font-weight:600; margin:16px 2px 8px}
+.saved-head .muted{font-weight:400}
+.sheet-foot .ns-title{max-width:600px; margin:0 auto 6px; font-size:11.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em}
+.next-row{display:flex; align-items:center; gap:8px; max-width:600px; margin:0 auto 8px}
+.next-row input{flex:1; min-width:0; text-align:center; font-size:18px; font-weight:700; padding:11px 8px; border-radius:12px; font-variant-numeric:tabular-nums}
+.next-row .nx{color:var(--muted); font-size:13px}
+.sheet-foot .btn{margin-top:0}
 .day-hr{font-size:12px; color:#ff9db0; margin:-4px 2px 8px; font-variant-numeric:tabular-nums}
 
 #toast{position:fixed; left:50%; bottom:calc(88px + env(safe-area-inset-bottom)); transform:translate(-50%,12px);
@@ -256,6 +276,8 @@ input::placeholder{color:#5e6878}
   font-size:13.5px; z-index:200; opacity:0; pointer-events:none; transition:opacity .2s, transform .2s;
   max-width:86vw; text-align:center; box-shadow:0 8px 30px rgba(0,0,0,.45)}
 #toast.show{opacity:1; transform:translate(-50%,0)}
+body.locked #toast{top:calc(72px + env(safe-area-inset-top)); bottom:auto; transform:translate(-50%,-12px)}
+body.locked #toast.show{transform:translate(-50%,0)}
 </style>
 </head>
 <body>
@@ -318,7 +340,7 @@ const hr = {
   connected: false, connecting: false, device: null, characteristic: null,
   name: "", bpm: null, lastAt: 0,
   resting: false, restStart: 0, peak: null, ready: false, readyAt: 0, alerted: false,
-  sheetOpen: false, wakeLock: null, audio: null
+  sheetOpen: false, wakeLock: null, audio: null, wantWake: false
 };
 
 /* ---------- helpers ---------- */
@@ -459,6 +481,20 @@ function normalizePulse(p) {
   sessions.sort((a, b) => a.start - b.start);
   return { threshold, sessions: sessions.slice(-2000), lastDeviceName: String(p.lastDeviceName || "") };
 }
+// Склеивает дубли: одна запись упражнения на дату (подходы суммируются)
+function mergeDuplicateLogs() {
+  const map = new Map();
+  const out = [];
+  for (const l of state.logs) {
+    const k = l.date + "|" + l.exercise.toLowerCase();
+    const first = map.get(k);
+    if (!first) { map.set(k, l); out.push(l); continue; }
+    first.sets = first.sets.concat(l.sets);
+    if (l.note && !first.note.includes(l.note)) first.note = [first.note, l.note].filter(Boolean).join("; ");
+  }
+  if (out.length !== state.logs.length) { state.logs = out; return true; }
+  return false;
+}
 function syncCatalog() {
   const seen = new Set(state.catalog.map(c => c.name.toLowerCase()));
   for (const l of state.logs) {
@@ -495,6 +531,7 @@ function load() {
     syncCatalog();
     persist();
   }
+  if (mergeDuplicateLogs()) persist();
   syncCatalog();
   sortCatalog();
   ui.date = ui.date || todayISO();
@@ -1071,7 +1108,9 @@ function settingsHTML() {
 
 /* ===== РЕДАКТОР ЗАПИСИ ===== */
 function openEditor(logId, opts) {
-  const log = logId ? state.logs.find(l => l.id === logId) : null;
+  let log = logId ? state.logs.find(l => l.id === logId) : null;
+  // Если запись этого упражнения за этот день уже есть — открываем её, а не создаём дубль
+  if (!log && opts && opts.name) log = logOn(opts.name, opts.date || ui.date);
   if (log) {
     draft = {
       id: log.id, date: log.date, group: log.group, exercise: log.exercise,
@@ -1080,31 +1119,57 @@ function openEditor(logId, opts) {
     ui.date = log.date;
   } else {
     const o = opts || {};
-    const name = o.name || "", group = o.group || ui.group;
-    const last = name ? lastLogFor(name, o.date || ui.date, null) : null;
-    const n = Math.max(3, Math.min(8, last ? last.sets.length : 3));
     draft = {
-      id: null, date: o.date || ui.date, group, exercise: name,
-      sets: Array.from({ length: n }, () => ({ w: "", r: "" })), note: ""
+      id: null, date: o.date || ui.date, group: o.group || ui.group, exercise: o.name || "",
+      sets: [], note: ""
     };
   }
   refreshDraftLast();
+  draft.next = nextSetValues();
   renderEditor();
   document.body.classList.add("locked");
   document.getElementById("overlay").hidden = false;
+  hr.wantWake = draft.date === todayISO();
+  if (hr.wantWake) hrAcquireWake();
+  hrUpdateUI();
 }
 function refreshDraftLast() {
   draft.last = draft.exercise ? lastLogFor(draft.exercise, draft.date, draft.id) : null;
 }
+// Значения для следующего подхода: последний сделанный сегодня или первый подход прошлого раза
+function nextSetValues() {
+  if (draft.sets.length) {
+    const s = draft.sets[draft.sets.length - 1];
+    return { w: s.w, r: s.r };
+  }
+  if (draft.last && draft.last.sets.length) {
+    const s = draft.last.sets[0];
+    return { w: s.w, r: s.r };
+  }
+  return { w: "", r: "" };
+}
+function nextSetPlaceholder() {
+  const last = draft.last;
+  if (!last || !last.sets.length) return null;
+  return last.sets[Math.min(draft.sets.length, last.sets.length - 1)];
+}
+function hrStripHTML() {
+  return `<div class="hr-strip" id="hrStrip">
+    <div class="hrs-l"><span class="hrs-heart">♥</span><span id="hrBpm" class="hrs-bpm">—</span></div>
+    <div class="hrs-mid"><span class="hr-state" id="hrState"></span><span class="hrs-meta" id="hrStripMeta"></span></div>
+    <button class="hrs-btn" id="hrStripConnect" data-action="hr-connect">Подключить</button>
+  </div>`;
+}
 function renderEditor() {
   refreshDraftLast();
   const last = draft.last;
+  const isToday = draft.date === todayISO();
   const lastBlock = last ? `
     <div class="last-box">
       <div class="lb-head"><b>Прошлый раз</b><span>${esc(fmtDate(last.date, { weekday: true }))}</span></div>
       <div class="set-chips">${last.sets.map(s => `<span class="set-chip">${esc(setText(s))}</span>`).join(" ")}</div>
       ${last.note ? `<div class="note" style="margin-top:7px">${esc(last.note)}</div>` : ""}
-      <button class="btn ghost small" data-action="fill-last" style="margin-top:10px">Заполнить как в прошлый раз</button>
+      <button class="btn ghost small" data-action="fill-last" style="margin-top:10px">Подставить из прошлого раза</button>
     </div>` : `<div class="last-box"><div class="lb-head"><b>Прошлый раз</b><span>нет данных</span></div>
       <div class="hint">Это упражнение ещё не записывалось — введите веса вручную.</div></div>`;
 
@@ -1119,11 +1184,12 @@ function renderEditor() {
     </div>`;
   }).join("");
 
+  const ph = nextSetPlaceholder();
   const overlay = document.getElementById("overlay");
   overlay.innerHTML = `
   <div class="sheet">
     <div class="sheet-head">
-      <button class="icon-btn" data-action="close-overlay" aria-label="Закрыть">✕</button>
+      <button class="icon-btn" data-action="close-editor" aria-label="Закрыть">✕</button>
       <div class="sheet-title">
         <div class="t">${esc(draft.exercise || "Новая запись")}</div>
         <div class="s">${esc(draft.group)} · ${esc(fmtDate(draft.date, { weekday: true }))}</div>
@@ -1135,31 +1201,49 @@ function renderEditor() {
         <span class="lbl">Дата тренировки</span>
         <input type="date" class="date-input" id="editDate" value="${draft.date}">
       </div>
+      ${isToday ? hrStripHTML() : ""}
       ${lastBlock}
-      <div class="set-hint"><span>Вес</span><span>Повторения</span></div>
-      <div class="sets" id="setRows">${rows}</div>
-      <button class="btn ghost small" data-action="add-set" style="margin-top:4px">＋ подход</button>
+      <div class="saved-head"><span>Подходы ${isToday ? "сегодня" : esc(fmtDate(draft.date))}</span><span class="muted">${draft.sets.length ? draft.sets.length + " шт." : ""}</span></div>
+      <div class="sets" id="savedSets">${rows || '<div class="hint" style="padding:4px 2px">Пока пусто. Введите вес и повторения ниже и нажмите «Подход выполнен» — подход сохранится сразу.</div>'}</div>
       <div class="field">
         <label>Примечание</label>
         <textarea id="editNote" rows="2" placeholder="самочувствие, настройки тренажёра…">${esc(draft.note)}</textarea>
       </div>
       ${draft.id ? `<button class="btn danger small" data-action="delete-log" style="margin-top:18px">Удалить запись</button>` : ""}
     </div>
-    <div class="sheet-foot"><button class="btn" data-action="save-log">Сохранить</button></div>
+    <div class="sheet-foot">
+      <div class="ns-title">Следующий подход</div>
+      <div class="next-row">
+        <input id="nextW" inputmode="decimal" autocomplete="off" placeholder="${ph ? esc(ph.w) : "вес"}" value="${esc(draft.next.w)}" aria-label="Вес">
+        <span class="nx">×</span>
+        <input id="nextR" inputmode="numeric" autocomplete="off" placeholder="${ph ? esc(ph.r) : "повт"}" value="${esc(draft.next.r)}" aria-label="Повторения">
+      </div>
+      <button class="btn" data-action="complete-set">Подход выполнен</button>
+    </div>
   </div>`;
+  hr.wantWake = isToday;
+  if (isToday) hrAcquireWake();
+  hrUpdateUI();
 }
 function syncDraftFromInputs() {
   const overlay = document.getElementById("overlay");
-  overlay.querySelectorAll("[data-set]").forEach(inp => {
+  if (!overlay || !draft) return;
+  overlay.querySelectorAll("#savedSets [data-set]").forEach(inp => {
     const i = Number(inp.dataset.set);
     if (!draft.sets[i]) draft.sets[i] = { w: "", r: "" };
     draft.sets[i][inp.dataset.field] = inp.value;
   });
   const note = overlay.querySelector("#editNote");
   if (note) draft.note = note.value;
+  const nw = overlay.querySelector("#nextW");
+  const nr = overlay.querySelector("#nextR");
+  if (nw) draft.next.w = nw.value;
+  if (nr) draft.next.r = nr.value;
 }
 function closeOverlay() {
-  if (hr.sheetOpen) { hr.sheetOpen = false; hrReleaseWake(); }
+  hr.sheetOpen = false;
+  hr.wantWake = false;
+  hrReleaseWake();
   const overlay = document.getElementById("overlay");
   overlay.hidden = true;
   overlay.innerHTML = "";
@@ -1167,23 +1251,43 @@ function closeOverlay() {
   draft = null;
   pendingImport = null;
 }
-function saveDraft() {
-  syncDraftFromInputs();
-  const sets = draft.sets
-    .map(s => ({ w: cleanNumber(s.w), r: cleanNumber(s.r) }))
-    .filter(s => s.w !== "" || s.r !== "");
-  if (!sets.length) { toast("Добавьте хотя бы один подход"); return; }
-  if (draft.id) {
-    const log = state.logs.find(l => l.id === draft.id);
-    if (log) {
-      log.date = draft.date; log.group = draft.group; log.exercise = draft.exercise;
-      log.sets = sets; log.note = draft.note.trim();
+// Сохраняет подходы и примечание текущей записи; при необходимости создаёт запись.
+function persistDraft() {
+  if (!draft) return false;
+  const sets = [];
+  for (const s of draft.sets) {
+    const w = cleanNumber(s.w), r = cleanNumber(s.r);
+    if (w === "" && r === "") continue;
+    sets.push({ w, r });
+  }
+  draft.sets = sets;
+  const exists = !!(draft.id && state.logs.some(l => l.id === draft.id));
+  if (!sets.length) {
+    if (exists) {
+      state.logs = state.logs.filter(l => l.id !== draft.id);
+      draft.id = null;
+      persist();
     }
-  } else {
-    state.logs.push({
-      id: uid(), date: draft.date, group: draft.group, exercise: draft.exercise,
-      sets, note: draft.note.trim(), order: nextOrder(), createdAt: new Date().toISOString()
-    });
+    return false;
+  }
+  if (!exists) {
+    const dup = logOn(draft.exercise, draft.date);
+    if (dup) {
+      draft.id = dup.id;
+    } else {
+      const log = {
+        id: uid(), date: draft.date, group: draft.group, exercise: draft.exercise,
+        sets, note: (draft.note || "").trim(), order: nextOrder(), createdAt: new Date().toISOString()
+      };
+      state.logs.push(log);
+      draft.id = log.id;
+    }
+  }
+  const log = state.logs.find(l => l.id === draft.id);
+  if (log) {
+    log.date = draft.date; log.group = draft.group; log.exercise = draft.exercise;
+    log.sets = sets.map(s => ({ w: s.w, r: s.r }));
+    log.note = (draft.note || "").trim();
   }
   if (!state.catalog.some(c => c.name.toLowerCase() === draft.exercise.toLowerCase())) {
     state.catalog.push({ group: draft.group, name: draft.exercise });
@@ -1191,11 +1295,58 @@ function saveDraft() {
   }
   ui.date = draft.date;
   ui.group = draft.group;
-  const savedId = draft.id;
   persist();
+  return true;
+}
+// «Подход выполнен»: сразу сохраняет подход и запускает отдых по пульсу
+function completeSet() {
+  if (!draft) return;
+  syncDraftFromInputs();
+  const w = cleanNumber(draft.next.w), r = cleanNumber(draft.next.r);
+  if (w === "" && r === "") {
+    toast("Введите вес или повторения");
+    const el = document.getElementById("nextW");
+    if (el) el.focus();
+    return;
+  }
+  draft.sets.push({ w, r });
+  draft.next = { w, r };
+  persistDraft();
+  const live = draft.date === todayISO() && hr.connected;
+  if (live) {
+    if (hr.resting) hrFinishRest(true);
+    hrStartRest();
+  }
+  renderEditor();
+  toast("Подход " + draft.sets.length + " сохранён");
+}
+function fillNextFromLast() {
+  if (!draft) return;
+  if (!draft.last || !draft.last.sets.length) { toast("Прошлых данных нет"); return; }
+  const idx = Math.min(draft.sets.length, draft.last.sets.length - 1);
+  const s = draft.last.sets[idx];
+  draft.next = { w: s.w, r: s.r };
+  const wEl = document.getElementById("nextW"), rEl = document.getElementById("nextR");
+  if (wEl) wEl.value = s.w;
+  if (rEl) rEl.value = s.r;
+  toast("Подставлено из прошлого раза");
+}
+function closeEditor() {
+  if (draft) {
+    syncDraftFromInputs();
+    if (draft.id || draft.sets.length) persistDraft();
+  }
   closeOverlay();
   render();
-  toast(savedId ? "Запись обновлена" : "Сохранено");
+}
+function removeSavedSet(i) {
+  if (!draft) return;
+  syncDraftFromInputs();
+  draft.sets.splice(i, 1);
+  persistDraft();
+  refreshDraftLast();
+  draft.next = nextSetValues();
+  renderEditor();
 }
 
 /* ===== ПУЛЬС И ОТДЫХ ===== */
@@ -1239,9 +1390,9 @@ function hrAlert() {
 }
 async function hrAcquireWake() {
   try {
-    if (!("wakeLock" in navigator) || hr.wakeLock) return;
+    if (!("wakeLock" in navigator) || hr.wakeLock || !hr.wantWake) return;
     const lock = await navigator.wakeLock.request("screen");
-    if (!hr.sheetOpen) { try { await lock.release(); } catch (e) {} return; }
+    if (!hr.wantWake) { try { await lock.release(); } catch (e) {} return; }
     hr.wakeLock = lock;
     lock.addEventListener("release", () => { if (hr.wakeLock === lock) hr.wakeLock = null; });
   } catch (e) { hr.wakeLock = null; }
@@ -1250,8 +1401,23 @@ function hrReleaseWake() {
   try { if (hr.wakeLock) hr.wakeLock.release(); } catch (e) {}
   hr.wakeLock = null;
 }
+// Минимальная длительность отдыха: пока датчик не успел показать рост пульса после подхода,
+// не считаем восстановление завершённым
+function hrMaybeReady() {
+  if (!hr.resting || hr.ready || hr.bpm == null) return false;
+  const now = Date.now();
+  if (now - hr.restStart < 10000) return false;
+  if (hr.bpm <= state.pulse.threshold) {
+    hr.ready = true;
+    hr.readyAt = now;
+    if (!hr.alerted) { hr.alerted = true; hrAlert(); }
+    return true;
+  }
+  return false;
+}
 function hrUpdateUI() {
   const now = Date.now();
+  if (hr.resting) hrMaybeReady();
   const stale = !!(hr.connected && hr.lastAt && (now - hr.lastAt > 8000));
 
   const barVal = document.getElementById("hrBarVal");
@@ -1324,6 +1490,23 @@ function hrUpdateUI() {
     const ts = String(state.pulse.threshold);
     if (thrShow.textContent !== ts) thrShow.textContent = ts;
   }
+  const stripMeta = document.getElementById("hrStripMeta");
+  if (stripMeta) {
+    let m;
+    if (hr.resting) {
+      m = (hr.ready ? "Готов за " : "Отдых ") + hrFmt(elapsed / 1000) + (hr.peak != null ? " · пик " + hr.peak : "");
+    } else {
+      m = "Порог: ≤ " + state.pulse.threshold;
+    }
+    if (stripMeta.textContent !== m) stripMeta.textContent = m;
+  }
+  const stripBtn = document.getElementById("hrStripConnect");
+  if (stripBtn) {
+    stripBtn.hidden = hr.connected || !hrSupported();
+    const lbl = hr.connecting ? "Подключение…" : "Подключить";
+    if (stripBtn.textContent !== lbl) stripBtn.textContent = lbl;
+    stripBtn.disabled = hr.connecting;
+  }
 }
 function renderHRSheet() {
   const lastS = state.pulse.sessions.length ? state.pulse.sessions[state.pulse.sessions.length - 1] : null;
@@ -1368,6 +1551,7 @@ function renderHRSheet() {
 }
 function openHR() {
   hr.sheetOpen = true;
+  hr.wantWake = true;
   renderHRSheet();
   document.getElementById("overlay").hidden = false;
   document.body.classList.add("locked");
@@ -1383,11 +1567,7 @@ function hrOnNotify(e) {
   hr.lastAt = Date.now();
   if (hr.resting) {
     if (hr.peak == null || bpm > hr.peak) hr.peak = bpm;
-    if (!hr.ready && bpm <= state.pulse.threshold) {
-      hr.ready = true;
-      hr.readyAt = Date.now();
-      if (!hr.alerted) { hr.alerted = true; hrAlert(); }
-    }
+    hrMaybeReady();
   }
   hrUpdateUI();
 }
@@ -1402,6 +1582,7 @@ async function hrConnect() {
   if (hr.connecting) return;
   hrEnsureAudio();
   hr.connecting = true;
+  hrUpdateUI();
   if (hr.sheetOpen) renderHRSheet();
   try {
     let device = null;
@@ -1458,12 +1639,9 @@ function hrStartRest() {
   hr.restStart = Date.now();
   hr.peak = hr.bpm != null ? hr.bpm : null;
   hr.ready = false; hr.readyAt = 0; hr.alerted = false;
-  if (hr.bpm != null && hr.bpm <= state.pulse.threshold) {
-    hr.ready = true; hr.readyAt = Date.now(); hr.alerted = true;
-  }
   if (hr.sheetOpen) renderHRSheet(); else hrUpdateUI();
 }
-function hrFinishRest() {
+function hrFinishRest(silent) {
   if (!hr.resting) return;
   const now = Date.now();
   const endTs = (hr.ready && hr.readyAt) ? hr.readyAt : now;
@@ -1481,14 +1659,14 @@ function hrFinishRest() {
   }
   hr.resting = false; hr.ready = false; hr.peak = null; hr.readyAt = 0; hr.alerted = false;
   if (hr.sheetOpen) renderHRSheet(); else hrUpdateUI();
-  if (saved) toast("Отдых сохранён: " + hrFmt(sec));
+  if (saved && !silent) toast("Отдых сохранён: " + hrFmt(sec));
 }
 function hrCancelRest() {
   hr.resting = false; hr.ready = false; hr.peak = null; hr.readyAt = 0; hr.alerted = false;
   if (hr.sheetOpen) renderHRSheet(); else hrUpdateUI();
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && hr.sheetOpen && !hr.wakeLock) hrAcquireWake();
+  if (document.visibilityState === "visible" && hr.wantWake && !hr.wakeLock) hrAcquireWake();
 });
 
 /* ===== КАТАЛОГ ===== */
@@ -1709,6 +1887,7 @@ function importFinish(logs, catalog, pulse, mode) {
     }
     logs = add;
   }
+  mergeDuplicateLogs();
   syncCatalog(); sortCatalog();
   state.meta = Object.assign({}, state.meta, { imported: todayISO() });
   persist();
@@ -1780,47 +1959,10 @@ document.addEventListener("click", e => {
       break;
 
     case "close-overlay": closeOverlay(); break;
-
-    case "add-set":
-      syncDraftFromInputs();
-      draft.sets.push({ w: "", r: "" });
-      document.getElementById("setRows").innerHTML = draft.sets.map((s, i) => {
-        const ph = draft.last && draft.last.sets[i] ? draft.last.sets[i] : null;
-        return `<div class="set-row">
-          <div class="idx">${i + 1}</div>
-          <input data-set="${i}" data-field="w" inputmode="decimal" autocomplete="off" placeholder="${ph ? esc(ph.w) : "вес"}" value="${esc(s.w)}">
-          <div class="x">×</div>
-          <input data-set="${i}" data-field="r" inputmode="numeric" autocomplete="off" placeholder="${ph ? esc(ph.r) : "повт"}" value="${esc(s.r)}">
-          <button class="del-set" data-action="del-set" data-i="${i}" aria-label="Удалить подход">✕</button>
-        </div>`;
-      }).join("");
-      setTimeout(() => {
-        const inputs = document.querySelectorAll("#setRows input[data-field='w']");
-        const lastInp = inputs[inputs.length - 1];
-        if (lastInp) lastInp.focus();
-      }, 30);
-      break;
-
-    case "del-set":
-      syncDraftFromInputs();
-      draft.sets.splice(Number(el.dataset.i), 1);
-      if (!draft.sets.length) draft.sets.push({ w: "", r: "" });
-      renderEditor();
-      break;
-
-    case "fill-last":
-      if (!draft.last) break;
-      syncDraftFromInputs();
-      const n = Math.max(draft.sets.length, draft.last.sets.length);
-      draft.sets = Array.from({ length: n }, (_, i) => {
-        const l = draft.last.sets[i];
-        return l ? { w: l.w, r: l.r } : (draft.sets[i] || { w: "", r: "" });
-      });
-      renderEditor();
-      toast("Подходы заполнены");
-      break;
-
-    case "save-log": saveDraft(); break;
+    case "close-editor": closeEditor(); break;
+    case "complete-set": completeSet(); break;
+    case "fill-last": fillNextFromLast(); break;
+    case "del-set": removeSavedSet(Number(el.dataset.i)); break;
 
     case "delete-log":
       if (!draft.id) break;
@@ -1890,6 +2032,7 @@ document.addEventListener("input", e => {
     return;
   }
   if (t.id === "editNote") { if (draft) draft.note = t.value; return; }
+  if ((t.id === "nextW" || t.id === "nextR") && draft) { syncDraftFromInputs(); return; }
   if (t.dataset && t.dataset.set != null && draft) {
     const i = Number(t.dataset.set);
     if (!draft.sets[i]) draft.sets[i] = { w: "", r: "" };
@@ -1906,10 +2049,16 @@ document.addEventListener("change", e => {
     return;
   }
   if (t.id === "editDate" && draft) {
+    syncDraftFromInputs();
     draft.date = t.value || todayISO();
+    refreshDraftLast();
+    draft.next = nextSetValues();
+    if (draft.id) persistDraft();
     renderEditor();
     return;
   }
+  if (t.id === "editNote" && draft) { syncDraftFromInputs(); persistDraft(); return; }
+  if (t.closest && t.closest("#savedSets") && draft) { syncDraftFromInputs(); persistDraft(); return; }
   if (t.id === "progressSelect") {
     ui.pEx = t.value;
     ui.pMode = exerciseHasWeight(ui.pEx) ? "weight" : "reps";
